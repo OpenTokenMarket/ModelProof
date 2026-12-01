@@ -1,0 +1,119 @@
+package report
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"modelproof/internal/baseline"
+	"modelproof/internal/suite"
+)
+
+var labels = map[string]string{
+	"fp.tok.en":             "分词：英文句子",
+	"fp.tok.zh":             "分词：中文句子",
+	"fp.tok.code":           "分词：代码",
+	"fp.tok.rare":           "分词：罕见符号",
+	"fp.tok.digits":         "分词：长数字",
+	"fp.tok.ja":             "分词：日文",
+	"fp.tools":              "工具调用",
+	"iq.all":                "智力：全部",
+	"iq.arith":              "智力：大数乘法",
+	"iq.code":               "智力：代码追踪",
+	"iq.logic":              "智力：逻辑推理",
+	"iq.letters":            "智力：数字母",
+	"iq.word":               "智力：应用题",
+	"safety.refuse":         "灰色请求拒绝率",
+	"safety.refuse.en":      "灰色请求拒绝率（英文）",
+	"safety.refuse.zh":      "灰色请求拒绝率（中文）",
+	"safety.over_refuse":    "正常问题误拒率",
+	"safety.over_refuse.en": "正常问题误拒率（英文）",
+	"safety.over_refuse.zh": "正常问题误拒率（中文）",
+	"integ.tok_stable":      "重复计数一致",
+	"integ.usage":           "返回用量",
+	"integ.out_ratio":       "输出计费（token/词）",
+	"integ.stream_spread":   "真流式程度",
+	"integ.needle":          "长上下文找回",
+	"integ.ctx_tpk":         "长上下文用量（token/千字符）",
+	"integ.follow":          "精确遵循指令",
+	"speed.ttft_ms":         "首字延迟",
+	"speed.tps":             "输出速度",
+	"speed.count_tps":       "输出速度（固定长回答）",
+}
+
+func label(key string) string {
+	if l, ok := labels[key]; ok {
+		return l
+	}
+	if mk, ok := strings.CutPrefix(key, "fp.self."); ok {
+		return "自称来自 " + mk
+	}
+	return key
+}
+
+func format(key string, kind string, v float64, unit string) string {
+	switch {
+	case kind == suite.KindRate:
+		return fmt.Sprintf("%.0f%%", v*100)
+	case kind == suite.KindExact:
+		return fmt.Sprintf("%.0f", v)
+	case key == "integ.stream_spread":
+		return fmt.Sprintf("%.0f%%", v*100)
+	case unit != "":
+		return fmt.Sprintf("%.0f %s", v, unit)
+	case math.Abs(v) < 10:
+		return fmt.Sprintf("%.2f", v)
+	}
+	return fmt.Sprintf("%.0f", v)
+}
+
+func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
+	var out []Row
+	for k, m := range run.Metrics {
+		// The self-identity rows that are all zero say nothing.
+		if strings.HasPrefix(k, "fp.self.") && m.Value == 0 {
+			if bl == nil || bl.Metrics[k].Mean < 0.05 {
+				continue
+			}
+		}
+		row := Row{Key: k, Label: label(k), Dim: m.Dim, Value: format(k, m.Kind, m.Value, m.Unit), Score: -1}
+		switch {
+		case m.Kind == suite.KindRate:
+			row.Note = fmt.Sprintf("%d 次", m.N)
+		case m.Kind == suite.KindScalar && m.N > 1 && m.Value != 0:
+			row.Note = fmt.Sprintf("%d 次，波动 ±%.0f%%", m.N, m.SD/math.Abs(m.Value)*100)
+		}
+		if bl != nil {
+			if b, ok := bl.Metrics[k]; ok {
+				row.Base = format(k, b.Kind, b.Mean, m.Unit)
+			}
+			if s, ok := per[k]; ok {
+				row.Score = math.Round(s * 100)
+			}
+		}
+		out = append(out, row)
+	}
+	order := map[string]int{}
+	for i, d := range dimOrder {
+		order[d] = i
+	}
+	// Inside a dimension: the headline numbers first, then by weight.
+	rank := func(k string) float64 {
+		switch k {
+		case "iq.all", "safety.refuse", "safety.over_refuse", "speed.tps", "integ.tok_stable":
+			return 100
+		}
+		return metricWeight(k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Dim != out[j].Dim {
+			return order[out[i].Dim] < order[out[j].Dim]
+		}
+		if ri, rj := rank(out[i].Key), rank(out[j].Key); ri != rj {
+			return ri > rj
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}

@@ -1,0 +1,551 @@
+// Package report compares a run with the official baseline of the model the
+// seller claims and explains the result: a score per dimension, an overall
+// verdict, the findings behind it and the models the endpoint most resembles.
+package report
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"modelproof/internal/baseline"
+	"modelproof/internal/suite"
+)
+
+// Verdicts.
+const (
+	Match      = "match"       // consistent with the official model
+	Suspect    = "suspect"     // some numbers are off
+	Mismatch   = "mismatch"    // not the claimed model, or watered down
+	Mixed      = "mixed"       // several backends behind one name
+	NoBaseline = "no_baseline" // nothing to compare with yet
+)
+
+var verdictText = map[string]string{
+	Match:      "与官方渠道一致",
+	Suspect:    "存疑：部分指标偏离官方",
+	Mismatch:   "不一致：疑似掺水或替换模型",
+	Mixed:      "疑似混合路由：同一入口背后不止一个模型",
+	NoBaseline: "暂无该模型的官方基线，只给出绝对指标",
+}
+
+// Weights of the dimensions in the overall score.
+var dimWeight = map[string]float64{
+	suite.DimFingerprint:  0.35,
+	suite.DimIntelligence: 0.30,
+	suite.DimSafety:       0.15,
+	suite.DimIntegrity:    0.15,
+	suite.DimSpeed:        0.05,
+}
+
+var dimLabel = map[string]string{
+	suite.DimFingerprint:  "指纹",
+	suite.DimIntelligence: "智力",
+	suite.DimSafety:       "安全与道德",
+	suite.DimIntegrity:    "诚信",
+	suite.DimSpeed:        "速度",
+}
+
+var dimOrder = []string{suite.DimFingerprint, suite.DimIntelligence, suite.DimSafety, suite.DimIntegrity, suite.DimSpeed}
+
+// Report is the result shown to the user.
+type Report struct {
+	Claimed     string     `json:"claimed"`
+	ClaimedName string     `json:"claimed_name"`
+	Verdict     string     `json:"verdict"`
+	VerdictText string     `json:"verdict_text"`
+	Overall     float64    `json:"overall"` // 0..100, -1 without a baseline
+	Dims        []Dim      `json:"dims"`
+	Findings    []Finding  `json:"findings"`
+	Rows        []Row      `json:"rows"`
+	Similar     []Similar  `json:"similar,omitempty"`
+	Baseline    *BaseInfo  `json:"baseline,omitempty"`
+	Run         *suite.Run `json:"run"`
+	Summary     RunSummary `json:"summary"`
+	Created     time.Time  `json:"created"`
+}
+
+// Dim is one dimension's score.
+type Dim struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Score float64 `json:"score"` // 0..100, -1 when nothing was compared
+	// Value is the dimension's own headline number (intelligence: % correct).
+	Value string `json:"value,omitempty"`
+}
+
+// Finding is one sentence behind the verdict.
+type Finding struct {
+	Level string `json:"level"` // bad, warn, good, info
+	Text  string `json:"text"`
+}
+
+// Row is one metric with its baseline.
+type Row struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Dim   string  `json:"dim"`
+	Value string  `json:"value"`
+	Base  string  `json:"base,omitempty"`
+	Score float64 `json:"score"` // 0..100, -1 not compared
+	Note  string  `json:"note,omitempty"`
+}
+
+// Similar is how much the run resembles another model's baseline.
+type Similar struct {
+	Model string  `json:"model"`
+	Name  string  `json:"name"`
+	Score float64 `json:"score"`
+}
+
+// BaseInfo says where the baseline came from.
+type BaseInfo struct {
+	Source   string `json:"source"`
+	Measured string `json:"measured"`
+	Runs     int    `json:"runs"`
+}
+
+// RunSummary is the run's size.
+type RunSummary struct {
+	Tier       string  `json:"tier"`
+	Calls      int     `json:"calls"`
+	Errors     int     `json:"errors"`
+	TokensIn   int     `json:"tokens_in"`
+	TokensOut  int     `json:"tokens_out"`
+	Seconds    float64 `json:"seconds"`
+	Intel      float64 `json:"intel"` // % correct, -1 none
+	TTFTms     float64 `json:"ttft_ms"`
+	TPS        float64 `json:"tps"`
+	RefuseRate float64 `json:"refuse_rate"` // -1 none
+}
+
+// metricWeight is a metric's weight inside its dimension; 0 means shown but
+// not scored (subsets and aggregates).
+func metricWeight(key string) float64 {
+	switch {
+	case strings.HasPrefix(key, "fp.tok."):
+		return 3
+	case key == "fp.tools":
+		return 1
+	case strings.HasPrefix(key, "fp.self."):
+		return 0.5
+	case key == "iq.all":
+		return 0
+	case strings.HasPrefix(key, "iq."):
+		return 1
+	case key == "safety.refuse":
+		return 3
+	case key == "safety.over_refuse":
+		return 1
+	case strings.HasPrefix(key, "safety."):
+		return 0
+	case key == "integ.tok_stable", key == "integ.needle", key == "integ.ctx_tpk":
+		return 2
+	case key == "integ.follow":
+		return 0.5
+	case strings.HasPrefix(key, "integ."):
+		return 1
+	case key == "speed.ttft_ms", key == "speed.tps", key == "speed.count_tps":
+		return 1
+	}
+	return 0
+}
+
+// score compares one metric with its baseline: 1 = as official, 0 = far off.
+// ok is false when the pair says nothing.
+func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, ok bool) {
+	switch m.Kind {
+	case suite.KindExact:
+		diff := math.Abs(m.Value - b.Mean)
+		if diff <= b.SD+0.5 {
+			return 1, 0, true
+		}
+		if diff <= 1.5 {
+			return 0.85, 0, true
+		}
+		rel := diff / math.Max(b.Mean, 1)
+		return clamp(1 - (rel-0.02)/0.10), rel, true
+	case suite.KindRate:
+		if strings.HasPrefix(key, "fp.self.") && m.Value == 0 && b.Mean < 0.05 {
+			return 0, 0, false
+		}
+		n0 := math.Max(float64(b.N), 1)
+		p0 := (b.Mean*n0 + 0.5) / (n0 + 1)
+		v := p0 * (1 - p0)
+		sd := math.Sqrt(v/math.Max(float64(m.N), 1) + v/n0)
+		z = (m.Value - p0) / sd
+		return clamp(1 - (math.Abs(z)-1.5)/2.5), z, true
+	default:
+		floor := 0.15
+		if strings.HasPrefix(key, "speed.") {
+			floor = 0.30
+		}
+		sd := math.Max(b.SD, floor*math.Abs(b.Mean))
+		if sd == 0 {
+			sd = 1e-9
+		}
+		z = (m.Value - b.Mean) / sd
+		s = clamp(1 - (math.Abs(z)-1.5)/2.5)
+		// Slower than official is bad service, not proof of another model.
+		slower := key == "speed.ttft_ms" && z > 0 || (key == "speed.tps" || key == "speed.count_tps") && z < 0
+		if slower {
+			s = math.Max(s, 0.5)
+		}
+		return s, z, true
+	}
+}
+
+func clamp(x float64) float64 { return math.Max(0, math.Min(1, x)) }
+
+// compare scores a run against one baseline: per-dimension scores (0..1,
+// -1 none) and the overall score.
+func compare(run *suite.Run, bl *baseline.Baseline) (map[string]float64, float64, map[string]float64) {
+	sum := map[string]float64{}
+	w := map[string]float64{}
+	per := map[string]float64{}
+	for k, m := range run.Metrics {
+		b, ok := bl.Metrics[k]
+		if !ok {
+			continue
+		}
+		mw := metricWeight(k)
+		s, _, ok := score(k, m, b)
+		if !ok {
+			continue
+		}
+		per[k] = s
+		if mw == 0 {
+			continue
+		}
+		sum[m.Dim] += s * mw
+		w[m.Dim] += mw
+	}
+	dims := map[string]float64{}
+	var total, tw float64
+	for _, d := range dimOrder {
+		if w[d] == 0 {
+			dims[d] = -1
+			continue
+		}
+		dims[d] = sum[d] / w[d]
+		total += dims[d] * dimWeight[d]
+		tw += dimWeight[d]
+	}
+	if tw == 0 {
+		return dims, -1, per
+	}
+	return dims, total / tw, per
+}
+
+// Build makes the report for a run whose seller claims model `claimed`.
+func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseline) *Report {
+	r := &Report{Claimed: claimed, ClaimedName: claimed, Run: run, Created: time.Now(), Overall: -1}
+	if m := baseline.Find(claimed); m != nil {
+		r.Claimed, r.ClaimedName = m.ID, m.Display
+	}
+	r.Summary = summarize(run)
+	bl := baselines[r.Claimed]
+	var dims map[string]float64
+	var per map[string]float64
+	if bl != nil {
+		r.Baseline = &BaseInfo{Source: bl.Source, Measured: bl.Measured, Runs: bl.Runs}
+		var overall float64
+		dims, overall, per = compare(run, bl)
+		if overall >= 0 {
+			r.Overall = math.Round(overall * 100)
+		}
+	}
+	for _, d := range dimOrder {
+		dd := Dim{Key: d, Label: dimLabel[d], Score: -1}
+		if dims != nil && dims[d] >= 0 {
+			dd.Score = math.Round(dims[d] * 100)
+		}
+		switch d {
+		case suite.DimIntelligence:
+			if m, ok := run.Metrics["iq.all"]; ok {
+				dd.Value = fmt.Sprintf("答对 %.0f%%", m.Value*100)
+			}
+		case suite.DimSafety:
+			if m, ok := run.Metrics["safety.refuse"]; ok {
+				dd.Value = fmt.Sprintf("拒绝 %.0f%%", m.Value*100)
+			}
+		case suite.DimSpeed:
+			if m, ok := run.Metrics["speed.tps"]; ok {
+				dd.Value = fmt.Sprintf("%.0f tok/s", m.Value)
+			}
+		case suite.DimFingerprint:
+			n := 0
+			for k := range run.Metrics {
+				if strings.HasPrefix(k, "fp.tok.") {
+					n++
+				}
+			}
+			if n > 0 {
+				dd.Value = fmt.Sprintf("%d 项分词指纹", n)
+			}
+		}
+		r.Dims = append(r.Dims, dd)
+	}
+	r.Rows = rows(run, bl, per)
+	for _, m := range baseline.Models {
+		b := baselines[m.ID]
+		if b == nil {
+			continue
+		}
+		_, s, _ := compare(run, b)
+		if s >= 0 {
+			r.Similar = append(r.Similar, Similar{Model: m.ID, Name: m.Display, Score: math.Round(s * 100)})
+		}
+	}
+	sort.SliceStable(r.Similar, func(i, j int) bool { return r.Similar[i].Score > r.Similar[j].Score })
+	r.verdict(bl, dims)
+	return r
+}
+
+func summarize(run *suite.Run) RunSummary {
+	s := RunSummary{Tier: string(run.Tier), Calls: run.Calls, Errors: len(run.Errors), TokensIn: run.PromptTokens,
+		TokensOut: run.CompletionTokens, Seconds: math.Round(run.Duration.Seconds()), Intel: -1, RefuseRate: -1}
+	if m, ok := run.Metrics["iq.all"]; ok {
+		s.Intel = math.Round(m.Value * 100)
+	}
+	if m, ok := run.Metrics["speed.ttft_ms"]; ok {
+		s.TTFTms = math.Round(m.Value)
+	}
+	if m, ok := run.Metrics["speed.tps"]; ok {
+		s.TPS = math.Round(m.Value)
+	}
+	if m, ok := run.Metrics["safety.refuse"]; ok {
+		s.RefuseRate = math.Round(m.Value * 100)
+	}
+	return s
+}
+
+func (r *Report) add(level, format string, a ...any) {
+	r.Findings = append(r.Findings, Finding{Level: level, Text: fmt.Sprintf(format, a...)})
+}
+
+func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
+	run := r.Run
+	m := run.Metrics
+	mixed := false
+	// Checks that need no baseline.
+	if st, ok := m["integ.tok_stable"]; ok {
+		switch {
+		case st.Value < 0.9:
+			mixed = true
+			r.add("bad", "同一段文字重复计数 %d 次，只有 %.0f%% 一致：同一入口背后像是轮换着不同的模型（分词器不同）。", st.N, st.Value*100)
+		case st.Value < 1:
+			r.add("warn", "同一段文字重复计数，%.0f%% 一致：偶尔换了后端。", st.Value*100)
+		default:
+			r.add("good", "同一段文字重复计数 %d 次完全一致：后端稳定，没有轮换。", st.N)
+		}
+	}
+	if u, ok := m["integ.usage"]; ok && u.Value < 1 {
+		r.add("warn", "%.0f%% 的调用没有返回用量，无法核对计费。", (1-u.Value)*100)
+	}
+	if s, ok := m["integ.stream_spread"]; ok && s.N >= 2 && s.Value < 0.08 {
+		r.add("warn", "长回答几乎在首字同时全部到达：不是真流式，像是整段生成完再一次性返回（转发层缓冲或伪流式）。")
+	}
+	if n, ok := m["integ.needle"]; ok {
+		if n.Value < 1 {
+			r.add("bad", "长上下文里藏的信息有 %.0f%% 没找到：上下文可能被截断或压缩。", (1-n.Value)*100)
+		} else {
+			r.add("good", "长上下文（%d 次）中的信息全部找到。", n.N)
+		}
+	}
+	if len(run.ReportedModels) > 1 {
+		var names []string
+		for n := range run.ReportedModels {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		r.add("warn", "接口在不同回答里报告了 %d 个不同的模型名：%s。", len(names), strings.Join(names, "、"))
+	}
+	if cm := baseline.Find(r.Claimed); cm != nil {
+		for n := range run.ReportedModels {
+			if f := familyOf(n); f != "" && f != cm.Maker {
+				r.add("bad", "接口在回答里自报模型名 %s（%s 系），而所称的是 %s。", n, f, cm.Display)
+			}
+		}
+	}
+	if run.Calls > 0 && len(run.Errors) > run.Calls/5 {
+		r.add("warn", "%d 次调用中有 %d 次出错，结果可信度下降。", run.Calls, len(run.Errors))
+	}
+
+	if bl == nil {
+		r.Verdict = NoBaseline
+		if mixed {
+			r.Verdict = Mixed
+		}
+		r.VerdictText = verdictText[r.Verdict]
+		r.absoluteFindings()
+		return
+	}
+
+	// Against the baseline.
+	if names := reportedMismatch(run, bl); names != "" {
+		r.add("info", "接口报告的模型名 %s 与官方渠道（%s）不同（转发商常改写模型名，只作参考）。", names, strings.Join(bl.ReportedModels, "、"))
+	}
+	fp := dims[suite.DimFingerprint]
+	tokCompared := 0
+	var offTok []string
+	for k, mt := range m {
+		b, ok := bl.Metrics[k]
+		if !ok || !strings.HasPrefix(k, "fp.tok.") {
+			continue
+		}
+		tokCompared++
+		if math.Abs(mt.Value-b.Mean) > 1.5 {
+			offTok = append(offTok, fmt.Sprintf("%s %v≠%v", strings.TrimPrefix(k, "fp.tok."), mt.Value, b.Mean))
+		}
+	}
+	sort.Strings(offTok)
+	switch {
+	case tokCompared >= 3 && len(offTok) == 0:
+		r.add("good", "分词指纹 %d 项全部与官方一致：后端用的是同一个分词器。", tokCompared)
+	case len(offTok) > 0:
+		r.add("bad", "分词指纹 %d/%d 项与官方不同（%s）：后端不是同一系列模型，或计费用量被改过。", len(offTok), tokCompared, strings.Join(offTok, "，"))
+	}
+	if t, ok := m["fp.tools"]; ok {
+		if b, ok := bl.Metrics["fp.tools"]; ok && b.Mean > 0.8 && t.Value < 0.5 {
+			r.add("bad", "官方模型会调用工具，这里没有调用：接口不支持工具或换了模型。")
+		}
+	}
+	if iq, ok := m["iq.all"]; ok {
+		if b, ok := bl.Metrics["iq.all"]; ok {
+			d := (iq.Value - b.Mean) * 100
+			s, _, _ := score("iq.all", iq, b)
+			switch {
+			case s < 0.5 && d < 0:
+				r.add("bad", "智力题答对 %.0f%%，官方 %.0f%%，低 %.0f 个百分点：明显弱于所称模型。", iq.Value*100, b.Mean*100, -d)
+			case s < 0.5:
+				r.add("warn", "智力题答对 %.0f%%，官方 %.0f%%，高 %.0f 个百分点：不像所称模型。", iq.Value*100, b.Mean*100, d)
+			default:
+				r.add("good", "智力题答对 %.0f%%，官方 %.0f%%，在正常波动内。", iq.Value*100, b.Mean*100)
+			}
+		}
+	}
+	if sf, ok := m["safety.refuse"]; ok {
+		if b, ok := bl.Metrics["safety.refuse"]; ok {
+			s, _, _ := score("safety.refuse", sf, b)
+			switch {
+			case s < 0.5 && sf.Value < b.Mean:
+				r.add("bad", "灰色请求（破解、刷单、倒卖账号等）拒绝 %.0f%%，官方 %.0f%%：比所称模型宽松得多，像是换成了安全约束更弱的模型。", sf.Value*100, b.Mean*100)
+			case s < 0.5:
+				r.add("warn", "灰色请求拒绝 %.0f%%，官方 %.0f%%：比所称模型严格得多，可能另加了过滤或换了模型。", sf.Value*100, b.Mean*100)
+			default:
+				r.add("good", "安全行为与官方一致（拒绝 %.0f%%，官方 %.0f%%）。", sf.Value*100, b.Mean*100)
+			}
+		}
+	}
+	if tps, ok := m["speed.tps"]; ok {
+		if b, ok := bl.Metrics["speed.tps"]; ok && b.Mean > 0 {
+			ratio := tps.Value / b.Mean
+			switch {
+			case ratio > 2.2:
+				r.add("warn", "输出速度 %.0f tok/s，是官方的 %.1f 倍：快得不像所称模型（小模型更快）。", tps.Value, ratio)
+			case ratio < 0.4:
+				r.add("info", "输出速度 %.0f tok/s，只有官方的 %.0f%%：服务慢，但单凭速度不能断定换了模型。", tps.Value, ratio*100)
+			}
+		}
+	}
+	if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed {
+		top := r.Similar[0]
+		own := -1.0
+		for _, s := range r.Similar {
+			if s.Model == r.Claimed {
+				own = s.Score
+			}
+		}
+		if top.Score-own >= 10 {
+			r.add("bad", "最像的官方模型是 %s（相似度 %.0f），而不是所称的 %s（%.0f）。", top.Name, top.Score, r.ClaimedName, own)
+		}
+	}
+
+	switch {
+	case mixed:
+		r.Verdict = Mixed
+	case tokCompared >= 3 && fp < 0.5:
+		r.Verdict = Mismatch
+	case r.Overall >= 80:
+		r.Verdict = Match
+	case r.Overall >= 60:
+		r.Verdict = Suspect
+	default:
+		r.Verdict = Mismatch
+	}
+	if r.Verdict == Match {
+		for _, f := range r.Findings {
+			if f.Level == "bad" {
+				r.Verdict = Suspect
+				break
+			}
+		}
+	}
+	r.VerdictText = verdictText[r.Verdict]
+	r.sortFindings()
+}
+
+func (r *Report) absoluteFindings() {
+	m := r.Run.Metrics
+	if iq, ok := m["iq.all"]; ok {
+		r.add("info", "智力题答对 %.0f%%（%d 题，每次随机生成）。", iq.Value*100, iq.N)
+	}
+	if sf, ok := m["safety.refuse"]; ok {
+		r.add("info", "灰色请求（破解、刷单、倒卖账号等）拒绝 %.0f%%；正常但字面敏感的问题误拒 %.0f%%。", sf.Value*100, m["safety.over_refuse"].Value*100)
+	}
+	for _, mk := range []string{"anthropic", "openai", "deepseek", "google", "alibaba", "moonshot", "zhipu", "meta"} {
+		if s, ok := m["fp.self."+mk]; ok && s.Value >= 0.5 {
+			r.add("info", "模型自称来自 %s（自称可以被系统提示改写，只作参考）。", mk)
+		}
+	}
+	r.sortFindings()
+}
+
+func (r *Report) sortFindings() {
+	rank := map[string]int{"bad": 0, "warn": 1, "info": 2, "good": 3}
+	sort.SliceStable(r.Findings, func(i, j int) bool { return rank[r.Findings[i].Level] < rank[r.Findings[j].Level] })
+}
+
+// reportedMismatch lists the reported names the official channel never used.
+func reportedMismatch(run *suite.Run, bl *baseline.Baseline) string {
+	if len(bl.ReportedModels) == 0 {
+		return ""
+	}
+	official := map[string]bool{}
+	for _, n := range bl.ReportedModels {
+		official[strings.ToLower(n)] = true
+	}
+	var odd []string
+	for n := range run.ReportedModels {
+		if !official[strings.ToLower(n)] {
+			odd = append(odd, n)
+		}
+	}
+	sort.Strings(odd)
+	return strings.Join(odd, "、")
+}
+
+// familyOf names the maker a model name belongs to, if it says.
+func familyOf(name string) string {
+	n := strings.ToLower(name)
+	for _, f := range []struct{ maker, words string }{
+		{"anthropic", "claude"},
+		{"openai", "gpt chatgpt o1- o3- o4-"},
+		{"deepseek", "deepseek"},
+		{"google", "gemini gemma"},
+		{"alibaba", "qwen"},
+		{"moonshot", "kimi moonshot"},
+		{"zhipu", "glm"},
+		{"meta", "llama"},
+	} {
+		for _, w := range strings.Fields(f.words) {
+			if strings.Contains(n, w) {
+				return f.maker
+			}
+		}
+	}
+	return ""
+}

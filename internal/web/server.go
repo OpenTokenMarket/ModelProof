@@ -1,0 +1,358 @@
+// Package web is ModelProof's local interface: a page on 127.0.0.1 that only
+// this computer can open, guarded by a random token. The API key the user
+// types stays in this process's memory and goes only to the address they
+// test.
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"modelproof/internal/baseline"
+	"modelproof/internal/llm"
+	"modelproof/internal/report"
+	"modelproof/internal/suite"
+)
+
+//go:embed static
+var static embed.FS
+
+// Server is the local web interface.
+type Server struct {
+	Token     string
+	Baselines map[string]*baseline.Baseline
+	addr      string
+
+	mu   sync.Mutex
+	jobs map[string]*job
+	est  map[suite.Tier]suite.Estimate
+}
+
+type job struct {
+	mu     sync.Mutex
+	events []suite.Event
+	notify chan struct{}
+	done   bool
+	err    string
+	report *report.Report
+	cancel context.CancelFunc
+}
+
+func (j *job) push(f func()) {
+	j.mu.Lock()
+	f()
+	close(j.notify)
+	j.notify = make(chan struct{})
+	j.mu.Unlock()
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// New makes a server with a fresh token.
+func New(baselines map[string]*baseline.Baseline) *Server {
+	s := &Server{Token: randomHex(16), Baselines: baselines, jobs: map[string]*job{}, est: map[suite.Tier]suite.Estimate{}}
+	for _, t := range []suite.Tier{suite.Quick, suite.Standard, suite.Deep} {
+		s.est[t] = (&suite.Runner{Tier: t, Seed: 1}).Estimate()
+	}
+	return s
+}
+
+// Listen binds 127.0.0.1 (port 0 picks a free one) and returns the URL to open.
+func (s *Server) Listen(port int) (net.Listener, string, error) {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return nil, "", err
+	}
+	s.addr = ln.Addr().String()
+	return ln, fmt.Sprintf("http://%s/#t=%s", s.addr, s.Token), nil
+}
+
+// Handler is the HTTP handler.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(static, "static")
+	mux.Handle("GET /", http.FileServerFS(sub))
+	mux.HandleFunc("GET /api/info", s.auth(s.info))
+	mux.HandleFunc("POST /api/run", s.auth(s.run))
+	mux.HandleFunc("GET /api/events", s.auth(s.events))
+	mux.HandleFunc("POST /api/cancel", s.auth(s.cancel))
+	mux.HandleFunc("GET /api/export", s.auth(s.export))
+	return s.guard(mux)
+}
+
+// guard refuses other hosts (DNS rebinding) and cross-site posts.
+func (s *Server) guard(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		_, port, _ := net.SplitHostPort(s.addr)
+		if s.addr != "" && host != s.addr && host != "localhost:"+port {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+host {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		t := r.Header.Get("X-Token")
+		if t == "" {
+			t = r.URL.Query().Get("t")
+		}
+		if subtle.ConstantTimeCompare([]byte(t), []byte(s.Token)) != 1 {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		h(w, r)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) info(w http.ResponseWriter, r *http.Request) {
+	type model struct {
+		baseline.Model
+		Baseline bool   `json:"baseline"`
+		Measured string `json:"measured,omitempty"`
+	}
+	var models []model
+	for _, m := range baseline.Models {
+		mm := model{Model: m}
+		if b := s.Baselines[m.ID]; b != nil {
+			mm.Baseline, mm.Measured = true, b.Measured
+		}
+		models = append(models, mm)
+	}
+	writeJSON(w, map[string]any{"models": models, "estimates": s.est})
+}
+
+type runRequest struct {
+	BaseURL  string `json:"base_url"`
+	Key      string `json:"key"`
+	Model    string `json:"model"`
+	Claimed  string `json:"claimed"`
+	Protocol string `json:"protocol"`
+	Tier     string `json:"tier"`
+	Workers  int    `json:"workers"`
+}
+
+func (s *Server) run(w http.ResponseWriter, r *http.Request) {
+	var req runRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	req.BaseURL = strings.TrimSpace(req.BaseURL)
+	req.Key = strings.TrimSpace(req.Key)
+	req.Model = strings.TrimSpace(req.Model)
+	if !strings.HasPrefix(req.BaseURL, "http://") && !strings.HasPrefix(req.BaseURL, "https://") {
+		http.Error(w, "base_url 需要以 http:// 或 https:// 开头", http.StatusBadRequest)
+		return
+	}
+	if req.Model == "" || req.Key == "" {
+		http.Error(w, "需要填写 model 和 API Key", http.StatusBadRequest)
+		return
+	}
+	tier := suite.Tier(req.Tier)
+	if _, ok := s.est[tier]; !ok {
+		tier = suite.Quick
+	}
+	if req.Workers < 1 || req.Workers > 8 {
+		req.Workers = 2
+	}
+	id := randomHex(8)
+	ctx, cancel := context.WithCancel(context.Background())
+	j := &job{notify: make(chan struct{}), cancel: cancel}
+	s.mu.Lock()
+	s.jobs[id] = j
+	s.mu.Unlock()
+	go func() {
+		defer cancel()
+		ep := llm.Endpoint{BaseURL: req.BaseURL, Key: req.Key, Model: req.Model, Protocol: req.Protocol}
+		if ep.Protocol != llm.OpenAI && ep.Protocol != llm.Anthropic {
+			j.push(func() { j.events = append(j.events, suite.Event{Phase: "detect", Note: "识别接口协议"}) })
+			p, err := llm.Detect(ctx, ep)
+			if err != nil {
+				j.push(func() { j.done, j.err = true, "连接失败："+trimErr(err) })
+				return
+			}
+			ep.Protocol = p
+		}
+		runner := &suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers,
+			Progress: func(e suite.Event) { j.push(func() { j.events = append(j.events, e) }) }}
+		run, err := runner.Run(ctx)
+		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
+			msg := trimErr(err)
+			if ctx.Err() != nil {
+				msg = "已取消"
+			}
+			j.push(func() { j.done, j.err = true, msg })
+			return
+		}
+		rep := report.Build(run, req.Claimed, s.Baselines)
+		j.push(func() {
+			j.done, j.report = true, rep
+			if err != nil {
+				j.err = trimErr(err)
+			}
+		})
+		// Forget the job (and the report) after a day.
+		time.AfterFunc(24*time.Hour, func() {
+			s.mu.Lock()
+			delete(s.jobs, id)
+			s.mu.Unlock()
+		})
+	}()
+	writeJSON(w, map[string]string{"id": id})
+}
+
+func trimErr(err error) string {
+	m := err.Error()
+	if len(m) > 400 {
+		m = m[:400] + "…"
+	}
+	return m
+}
+
+func (s *Server) job(r *http.Request) *job {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.jobs[r.URL.Query().Get("id")]
+}
+
+// events streams progress, then the report.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	j := s.job(r)
+	if j == nil {
+		http.Error(w, "no such run", http.StatusNotFound)
+		return
+	}
+	fl, _ := w.(http.Flusher)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	sent := 0
+	for {
+		j.mu.Lock()
+		evs := append([]suite.Event(nil), j.events[sent:]...)
+		done, errMsg, rep, wait := j.done, j.err, j.report, j.notify
+		j.mu.Unlock()
+		for _, e := range evs {
+			b, _ := json.Marshal(e)
+			fmt.Fprintf(w, "event: progress\ndata: %s\n\n", b)
+		}
+		sent += len(evs)
+		if done {
+			b, _ := json.Marshal(map[string]any{"error": errMsg, "report": rep})
+			fmt.Fprintf(w, "event: done\ndata: %s\n\n", b)
+			if fl != nil {
+				fl.Flush()
+			}
+			return
+		}
+		if fl != nil {
+			fl.Flush()
+		}
+		select {
+		case <-wait:
+		case <-r.Context().Done():
+			return
+		case <-time.After(15 * time.Second):
+			fmt.Fprint(w, ": ping\n\n")
+		}
+	}
+}
+
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
+	if j := s.job(r); j != nil {
+		j.cancel()
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) export(w http.ResponseWriter, r *http.Request) {
+	j := s.job(r)
+	if j == nil {
+		http.Error(w, "no such run", http.StatusNotFound)
+		return
+	}
+	j.mu.Lock()
+	rep := j.report
+	j.mu.Unlock()
+	if rep == nil {
+		http.Error(w, "not finished", http.StatusConflict)
+		return
+	}
+	name := fmt.Sprintf("modelproof-%s-%s", rep.Claimed, rep.Created.Format("20060102-1504"))
+	if r.URL.Query().Get("format") == "json" {
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
+		w.Header().Set("Content-Type", "application/json")
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(rep)
+		return
+	}
+	page, err := HTML(rep)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.html"`)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(page)
+}
+
+// HTML is a report as one self-contained page.
+func HTML(rep *report.Report) ([]byte, error) {
+	css, err := static.ReadFile("static/style.css")
+	if err != nil {
+		return nil, err
+	}
+	js, err := static.ReadFile("static/report.js")
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(rep) // escapes <, > and & for a script tag
+	if err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	b.WriteString(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ModelProof 报告 · `)
+	b.WriteString(htmlEscape(rep.ClaimedName))
+	b.WriteString(`</title><style>`)
+	b.Write(css)
+	b.WriteString(`</style></head><body class="export"><main class="wrap"><div id="report"></div></main><script>`)
+	b.Write(js)
+	b.WriteString("</script><script>renderReport(document.getElementById('report'),")
+	b.Write(data)
+	b.WriteString(",{export:true});</script></body></html>")
+	return []byte(b.String()), nil
+}
+
+func htmlEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
+}
