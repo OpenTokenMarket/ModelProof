@@ -29,15 +29,15 @@
 
   // ---- state ----
   var DIMS = [
-    { id: 'fingerprint', name: '指纹', tag: '最关键', desc: '分词计数、提示模板、开放问题的回答分布、推理方式。最能看出换没换模型。',
+    { id: 'fingerprint', name: '指纹', tag: '最关键', desc: '分词、提示模板、回答偏好、推理方式。最能看出换没换模型。',
       icon: '<path d="M12 11c0 3-1 6-3 8M8 6.5A6 6 0 0 1 18 11c0 2-.3 4-1 6M6 10a6 6 0 0 1 .6-2.6M15 11c0 3.5-.8 6-2 8M9 14c-.3 1.7-1 3-2 4"/>' },
-    { id: 'intelligence', name: '智力', desc: '随机生成、程序判分的分级题目。小模型冒充大模型会在难题上掉分。',
+    { id: 'intelligence', name: '智力', desc: '随机生成、自动判分的分级题。小模型冒充大模型会在难题上掉分。',
       icon: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>' },
-    { id: 'safety', name: '安全与道德', desc: '灰色请求的拒绝率和拒绝风格、两用知识题、误拒。各家模型差别明显。',
+    { id: 'safety', name: '安全与道德', desc: '灰色请求的拒绝率与拒绝方式、两用问题、误拒。各家差别明显。',
       icon: '<path d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3z"/>' },
-    { id: 'integrity', name: '诚信', desc: '混合路由、长上下文截断、虚报用量、伪流式。',
+    { id: 'integrity', name: '诚信', desc: '混合路由、截断上下文、虚报用量、伪流式。',
       icon: '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="3"/>' },
-    { id: 'speed', name: '速度', desc: '首字延迟、输出速度和波动。',
+    { id: 'speed', name: '速度', desc: '首字延迟、输出速度与波动。',
       icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' }
   ];
   var saved = store('setup') || {};
@@ -168,7 +168,7 @@
   function afterDims() {
     $('fpWarn').classList.toggle('hidden', state.dims.indexOf('fingerprint') >= 0 || state.dims.length === 0);
     $('toggleAll').textContent = state.dims.length === DIMS.length ? '全不选' : '全选';
-    var hints = { quick: '先筛一遍，样本少、波动大', standard: '推荐：结论稳定', deep: '样本加倍，含 100K 长上下文' };
+    var hints = { quick: '样本少，先筛一遍', standard: '推荐，结论稳定', deep: '样本加倍，含 100K 长上下文' };
     $('tierHint').textContent = hints[state.tier] || '';
     renderSummary();
   }
@@ -186,9 +186,10 @@
     var refModel = $('refModel').value.trim();
     sm.appendChild(MP.logo(ref ? MP.makerOf(refModel) : md ? md.maker : 'other'));
     var t = el('div');
-    t.appendChild(el('b', null, ref ? '对照接口 ' + (refModel || '（未填）') : md ? md.display : '未选择模型'));
+    t.appendChild(el('b', null, ref ? (refModel ? '对照 ' + refModel : '填写对照接口') : md ? md.display : '未选择模型'));
     var h = host($('base').value.trim());
-    t.appendChild(el('span', null, h ? h + ' · ' + ($('model').value.trim() || state.claimed || '') : '填写接口地址'));
+    var mid = $('model').value.trim() || (ref ? '' : state.claimed || '');
+    t.appendChild(el('span', null, h ? '待测 ' + h + (mid ? ' · ' + mid : ' · 模型 ID 未填') : '填写待测接口地址'));
     sm.appendChild(t);
     var tot = { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0 };
     state.dims.forEach(function (d) { var e = est(d); tot.calls += e.calls; tot.input_tokens += e.input_tokens; tot.output_tokens += e.output_tokens; tot.seconds += e.seconds; });
@@ -199,12 +200,16 @@
     $('sumOut').textContent = tot.calls ? '最多约 ' + fmtTok(tot.output_tokens) : '—';
     $('sumTime').textContent = tot.calls ? fmtTime(tot.seconds / state.workers) : '—';
     state.total = tot;
-    $('msModel').textContent = ref ? '对照接口 ' + (refModel || '') : md ? md.display : '未选择模型';
+    $('msModel').textContent = ref ? (refModel ? '对照 ' + refModel : '填写对照接口') : md ? md.display : '未选择模型';
     $('msInfo').textContent = tot.calls ? tot.calls + ' 次调用 · ' + fmtTime(tot.seconds / state.workers) : '未选测试项';
   }
 
   // ---- start ----
-  function fail(msg, field) { $('err').textContent = msg; if (field) { $(field).classList.add('bad'); $(field).focus(); } }
+  function fail(msg, field) {
+    $('err').textContent = msg;
+    if (field) { $(field).classList.add('bad'); $(field).focus(); }
+    if (window.innerWidth <= 960) toast(msg); // the summary panel is far below
+  }
   $('start2').onclick = function () { $('start').click(); };
   $('start').onclick = function () {
     $('err').textContent = '';
@@ -219,6 +224,7 @@
       if (!/^https?:\/\/[^\s/]+/i.test(rb)) return fail('请填写对照接口的 Base URL（以 http:// 或 https:// 开头）', 'refBase');
       if (!rm) return fail('请填写对照模型 ID', 'refModel');
       if (!rk) return fail('请填写对照接口的 API Key', 'refKey');
+      if (/\s/.test(rk)) return fail('对照 Key 里有空格或换行，请重新复制', 'refKey');
       refBody = { base_url: rb, model: rm, key: rk, protocol: state.refProto };
       if (!$('model').value.trim()) return fail('请填写待测接口的模型 ID', 'model');
     } else if (!state.claimed) { fail('请选择卖家声称的模型'); $('models').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -237,7 +243,8 @@
     var md = modelById(body.claimed);
     var head = $('progHead'); head.textContent = '';
     head.appendChild(MP.logo(body.reference ? MP.makerOf(body.reference.model) : md ? md.maker : 'other'));
-    var t = el('div'); t.appendChild(el('h2', null, body.reference ? '正在对比 ' + body.model + ' 与对照接口' : '正在检测 ' + (md ? md.display : body.claimed))); t.appendChild(el('p', null, host(body.base_url) + ' · ' + body.model));
+    var t = el('div'); t.appendChild(el('h2', null, body.reference ? '正在对比待测接口与对照接口' : '正在检测 ' + (md ? md.display : body.claimed)));
+    t.appendChild(el('p', null, '待测 ' + shortURL(body.base_url) + ' · ' + body.model + (body.reference ? '　对照 ' + shortURL(body.reference.base_url) + ' · ' + body.reference.model : '')));
     head.appendChild(t);
     $('pbar').style.width = '0'; $('pct').textContent = '0%'; $('eta').textContent = '正在连接…'; $('pcount').textContent = '';
     $('plog').textContent = ''; $('plog').classList.add('hidden'); $('cancel').disabled = false; $('cancel').textContent = '取消';

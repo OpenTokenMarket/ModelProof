@@ -136,7 +136,7 @@ func Load(dir string) (map[string]*Baseline, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := add(out, b, e.Name()); err != nil {
+		if err := add(out, b, e.Name(), false); err != nil {
 			return nil, err
 		}
 	}
@@ -147,7 +147,7 @@ func Load(dir string) (map[string]*Baseline, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := add(out, b, f); err != nil {
+			if err := add(out, b, f, true); err != nil {
 				return nil, err
 			}
 		}
@@ -155,7 +155,9 @@ func Load(dir string) (map[string]*Baseline, error) {
 	return out, nil
 }
 
-func add(out map[string]*Baseline, b []byte, name string) error {
+// add keeps a baseline; files the user put in the folder replace built-in
+// ones, otherwise the newer measurement wins.
+func add(out map[string]*Baseline, b []byte, name string, override bool) error {
 	var bl Baseline
 	if err := json.Unmarshal(b, &bl); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
@@ -165,7 +167,7 @@ func add(out map[string]*Baseline, b []byte, name string) error {
 		return fmt.Errorf("%s: unknown model %q", name, bl.Model)
 	}
 	bl.Model = m.ID
-	if old, ok := out[m.ID]; ok && old.Measured > bl.Measured {
+	if old, ok := out[m.ID]; ok && !override && old.Measured > bl.Measured {
 		return nil
 	}
 	out[m.ID] = &bl

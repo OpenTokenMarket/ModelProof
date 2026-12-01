@@ -78,9 +78,10 @@
         h('div', { text: r.baseline ? '官方基线：' + r.baseline.source + ' · 更新于 ' + r.baseline.measured + ' · ' + r.baseline.runs + ' 轮' : '官方基线：暂无，只给出绝对指标' })
     ]);
     var legend = r.overall >= 0 ? h('div', { class: 'legend' }, [
-      h('span', {}, [h('i', { style: 'background:var(--success)' }), '80 以上：与官方一致']),
-      h('span', {}, [h('i', { style: 'background:var(--warning)' }), '60–79：存疑']),
-      h('span', {}, [h('i', { style: 'background:var(--danger)' }), '60 以下：不一致'])]) : null;
+      h('span', {}, [h('i', { style: 'background:var(--success)' }), '80+ 一致']),
+      h('span', {}, [h('i', { style: 'background:var(--warning)' }), '60–79 存疑']),
+      h('span', {}, [h('i', { style: 'background:var(--danger)' }), '60 以下 不一致']),
+      h('span', { text: '分词或身份识别出现硬证据时，直接按证据判定' })]) : null;
     el.appendChild(h('section', { class: 'card hero fade-in' }, [ring(r.overall),
       h('div', {}, [h('p', { class: 'verdict v-' + r.verdict }, [icon(VERDICT_ICON[r.verdict] || 'info'), r.verdict_text]),
         r.conclusion ? h('p', { class: 'conclusion', text: r.conclusion }) : null, meta, legend])]));
@@ -97,8 +98,8 @@
       rows.forEach(function (row) {
         var i = h('i'); bars.push([i, row.s ? Math.max(0, row.s.score) : 0]);
         var val = row.s ? h('span', { class: 'val' }, [String(row.s.score), h('small', { text: ' / 100' })]) : h('span', { class: 'val nb', text: '无基线' });
-        sim.appendChild(h('div', { class: 'sim-row' + (row.m.id === r.claimed ? ' me' : '') + (row.m.id === best ? ' best' : '') }, [
-          MP.logo(MP.makerOf(row.m.id)), h('span', { text: row.m.name + (row.m.id === r.claimed ? '（所称）' : '') }), h('div', { class: 'track' }, [i]), val]));
+        sim.appendChild(h('div', { class: 'sim-row' + (!r.reference && row.m.id === r.claimed ? ' me' : '') + (row.m.id === best ? ' best' : '') }, [
+          MP.logo(MP.makerOf(row.m.id)), h('span', { text: row.m.name + (!r.reference && row.m.id === r.claimed ? '（所称）' : '') }), h('div', { class: 'track' }, [i]), val]));
       });
       setTimeout(function () { bars.forEach(function (b) { b[0].style.width = b[1] + '%'; }); }, 40);
       var simNote = r.reference ? '待测接口和我们实测的每个官方模型有多像（0–100），供参考。' : '这个接口和每个官方模型有多像（0–100）。真货应当是所称模型排第一，且分数在 80 以上。';
@@ -145,13 +146,14 @@
         h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致' }), h('th', { text: '本次' }), h('th', { text: r.reference ? '对照' : '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
       ]));
     });
-    if (box.length) el.appendChild(card('全部指标', box, '点开各维度查看每一项与官方的对比。'));
+    if (box.length) el.appendChild(card('全部指标', box, r.reference ? '点开查看每一项与对照接口的对比。' : '点开查看每一项与官方的对比。'));
 
     // run
     var names = r.run && r.run.reported_models ? Object.keys(r.run.reported_models).join('、') : '';
     var errs = (r.run && r.run.errors) || [];
     el.appendChild(card('本次测试', [
       h('div', { class: 'stats' }, [
+        r.reference ? h('b', { text: '待测接口' }) : null,
         h('span', {}, ['测试深度 ', h('b', { text: TIER[s.tier] || s.tier || '—' })]),
         h('span', {}, ['调用 ', h('b', { text: String(s.calls || 0) }), s.errors ? '（' + s.errors + ' 次失败）' : '']),
         h('span', {}, ['输入 ', h('b', { text: (s.tokens_in || 0).toLocaleString() }), ' token']),
@@ -159,8 +161,14 @@
         h('span', {}, ['用时 ', h('b', { text: fmtDur(s.seconds || 0) })]),
         names ? h('span', {}, ['接口报告的模型名 ', h('b', { text: names })]) : null
       ]),
+      r.ref_summary ? h('div', { class: 'stats', style: 'margin-top:8px' }, [h('b', { text: '对照接口' }),
+        h('span', {}, ['调用 ', h('b', { text: String(r.ref_summary.calls) })]),
+        h('span', {}, ['输入 ', h('b', { text: (r.ref_summary.tokens_in || 0).toLocaleString() }), ' token']),
+        h('span', {}, ['输出 ', h('b', { text: (r.ref_summary.tokens_out || 0).toLocaleString() }), ' token'])]) : null,
       errs.length ? h('details', { class: 'adv' }, [h('summary', { text: '出错的调用（' + errs.length + '）' }), h('div', { class: 'log', text: errs.join('\n') })]) : null,
-      h('p', { class: 'fine', style: 'margin:14px 0 0' , text: '方法：分词计数与提示模板、开放问题的回答分布（JS 散度）、推理方式、随机生成并自动判分的分级题目、灰色请求与两用问题的拒绝行为（只记标签，不保存回答）、重复计数一致性、长上下文找回、流式与计费核对、速度。一致度是与所称模型在官方渠道测得的分布相比的结果。单次测试有随机波动；结论存疑时用更高深度复测。' })
+      h('p', { class: 'fine', style: 'margin:14px 0 0', text: r.reference
+        ? '方法：两边用同一套随机题同时测，逐项比较分词、回答分布、推理方式、分级题目、拒绝行为、长上下文、计费与速度。单次测试有随机波动，结论存疑时用更高深度复测。'
+        : '方法：逐项比较分词、回答分布、推理方式、随机生成的分级题目、拒绝行为（只记标签，不存回答）、长上下文、计费与速度，与该模型在官方渠道的实测分布对照，并按能区分模型的特征做身份识别。单次测试有随机波动，结论存疑时用更高深度复测。' })
     ]));
   };
   function fmtDur(sec) {

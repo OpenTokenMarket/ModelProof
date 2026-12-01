@@ -28,12 +28,12 @@
   <section id="vSetup">
     <div class="page-head">
       <h1>检测 AI 接口是否掺水、换模型</h1>
-      <p>填入你买到的接口，选择卖家声称的模型。ModelProof 会和该模型的官方表现逐项对比。全部在本机运行，Key 只发给你测试的地址。</p>
+      <p>填入买到的接口，选卖家声称的模型，逐项对比官方实测表现。全程在本机运行，Key 只发给被测地址。</p>
     </div>
     <div class="layout">
       <div class="main">
         <section class="card">
-          <h2><span class="step">1</span>接口</h2>
+          <h2><span class="step">1</span>待测接口</h2>
           <p class="sub">卖家给你的地址、模型名和 Key。</p>
           <div class="fields">
             <div class="field">
@@ -61,7 +61,7 @@
               </div>
             </div>
           </div>
-          <div class="note"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/></svg><span>Key 不保存、不上传，关闭程序即从内存清除。报告里不含 Key。</span></div>
+          <div class="note"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/></svg><span>Key 只留在内存，不保存、不上传；报告里没有 Key。</span></div>
         </section>
 
         <section class="card">
@@ -73,11 +73,11 @@
             </div>
           </div>
           <div id="modeOfficial">
-            <p class="sub">选卖家声称的模型，和我们在官方渠道实测的基线比；报告还会给出它和全部官方模型的相似度。</p>
+            <p class="sub">选卖家声称的模型，和我们在官方渠道的实测基线对比。</p>
             <div id="models"></div>
           </div>
           <div id="modeRef" class="hidden">
-            <p class="sub">填一个你信得过的接口（比如官方 API）。两边用同一套随机题同时测，直接比较差距；消耗约为两倍。</p>
+            <p class="sub">填一个你信得过的接口（如官方 API）。两边同时做同一套题，直接比差距；用量约为两倍。</p>
             <div class="fields">
               <div class="field">
                 <label for="refBase">对照 Base URL</label>
@@ -111,7 +111,7 @@
             <h2><span class="step">3</span>测试项</h2>
             <button type="button" class="link" id="toggleAll">全不选</button>
           </div>
-          <p class="sub">默认全选。少选能省 token，但指纹是判断真假最主要的依据。</p>
+          <p class="sub">默认全选。少选省 token，但「指纹」最能判断真假。</p>
           <div class="tier-row">
             <div class="seg" id="tier" role="group" aria-label="深度">
               <button type="button" data-v="quick" aria-pressed="false">快速</button>
@@ -121,7 +121,7 @@
             <span class="hint" id="tierHint"></span>
           </div>
           <div class="dims" id="dims"></div>
-          <div class="warn-box hidden" id="fpWarn">没选「指纹」：结论只能参考。分词计数和回答分布最能看出换没换模型。</div>
+          <div class="warn-box hidden" id="fpWarn">没选「指纹」，结论只能参考。</div>
           <details class="adv">
             <summary>高级</summary>
             <div class="inner">
@@ -152,7 +152,7 @@
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>开始检测
           </button>
           <div class="sum-err" id="err" role="alert"></div>
-          <p class="fine">输出 token 按上限估算：推理模型接近上限，普通模型通常少得多。费用以卖家的计价为准。</p>
+          <p class="fine">输出 token 按上限估算，推理模型接近上限。实际费用以卖家计价为准。</p>
         </section>
       </aside>
     </div>
@@ -185,7 +185,7 @@
   <section id="vHistory" class="hidden">
     <div class="page-head">
       <h1>历史记录</h1>
-      <p>做过的检测都保存在本机（不含 Key），点开查看或导出。</p>
+      <p>检测记录保存在本机（不含 Key），点开可查看、导出。</p>
     </div>
     <div class="hist" id="hist"></div>
   </section>

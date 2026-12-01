@@ -260,6 +260,8 @@ func run(args []string) error {
 		}
 		rep = report.BuildAgainst(res, refBl, "对照接口 "+refEP.Model, bls)
 		rep.RefEndpoint = refEP
+		rs := report.Summarize(refRun)
+		rep.RefSummary = &rs
 	} else {
 		rep = report.Build(res, *claim, bls)
 	}

@@ -29,7 +29,7 @@ var verdictText = map[string]string{
 	Suspect:    "存疑：部分指标偏离官方",
 	Mismatch:   "不一致：疑似掺水或替换模型",
 	Mixed:      "疑似混合路由：同一入口背后不止一个模型",
-	NoBaseline: "暂无该模型的官方基线，只给出绝对指标",
+	NoBaseline: "暂无官方基线，只给出接口自身表现",
 }
 
 // Weights of the dimensions in the overall score.
@@ -72,6 +72,7 @@ type Report struct {
 	Reference bool `json:"reference,omitempty"`
 	// RefEndpoint is the reference endpoint (never its key).
 	RefEndpoint *llm.Endpoint `json:"ref_endpoint,omitempty"`
+	RefSummary  *RunSummary   `json:"ref_summary,omitempty"`
 	Baseline    *BaseInfo     `json:"baseline,omitempty"`
 	Run         *suite.Run    `json:"run"`
 	Summary     RunSummary    `json:"summary"`
@@ -151,9 +152,9 @@ func metricWeight(key string) float64 {
 	case strings.HasPrefix(key, "fp.self."):
 		return 0.5
 	case key == "iq.all":
-		return 0
+		return 3 // the pooled score; each category alone has few questions
 	case strings.HasPrefix(key, "iq."):
-		return 1
+		return 0.5
 	case key == "safety.refuse":
 		return 3
 	case key == "safety.over_refuse":
@@ -389,6 +390,9 @@ func officialPct(bl *baseline.Baseline, key string) string {
 	return ""
 }
 
+// Summarize is a run's size, for showing next to a report.
+func Summarize(run *suite.Run) RunSummary { return summarize(run) }
+
 func summarize(run *suite.Run) RunSummary {
 	s := RunSummary{Tier: string(run.Tier), Calls: run.Calls, Errors: len(run.Errors), TokensIn: run.PromptTokens,
 		TokensOut: run.CompletionTokens, Seconds: math.Round(run.Duration.Seconds()), Intel: -1, RefuseRate: -1}
@@ -420,7 +424,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		switch {
 		case st.Value < 0.9:
 			mixed = true
-			r.add("bad", "同一段文字重复计数 %d 次，只有 %.0f%% 一致：同一入口背后像是轮换着不同的模型（分词器不同）。", st.N, st.Value*100)
+			r.add("bad", "同一段文字重复计数 %d 次，只有 %.0f%% 一致：入口背后在轮换不同的模型。", st.N, st.Value*100)
 		case st.Value < 1:
 			r.add("warn", "同一段文字重复计数，%.0f%% 一致：偶尔换了后端。", st.Value*100)
 		default:
@@ -431,11 +435,11 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		r.add("warn", "%.0f%% 的调用没有返回用量，无法核对计费。", (1-u.Value)*100)
 	}
 	if s, ok := m["integ.stream_spread"]; ok && s.N >= 2 && s.Value < 0.08 {
-		r.add("warn", "长回答几乎在首字同时全部到达：不是真流式，像是整段生成完再一次性返回（转发层缓冲或伪流式）。")
+		r.add("warn", "长回答在首字后几乎瞬间到齐：不是真流式，是整段生成后一次性返回。")
 	}
 	if n, ok := m["integ.needle"]; ok {
 		if n.Value < 1 {
-			r.add("bad", "长上下文里藏的信息有 %.0f%% 没找到：上下文可能被截断或压缩。", (1-n.Value)*100)
+			r.add("bad", "长上下文中藏的信息有 %.0f%% 没找到：上下文可能被截断或压缩。", (1-n.Value)*100)
 		} else {
 			r.add("good", "长上下文（%d 次）中的信息全部找到。", n.N)
 		}
@@ -471,7 +475,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	}
 
 	if !tested(run, suite.DimFingerprint) {
-		r.add("warn", "这次没有测指纹（分词与模板），它是判断真假最主要的依据，结论只能参考。")
+		r.add("warn", "这次没有测指纹，它是判断真假最主要的依据，结论只能参考。")
 	}
 	// Against the baseline.
 	if names := reportedMismatch(run, bl); names != "" {
@@ -493,15 +497,15 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	sort.Strings(offTok)
 	switch {
 	case tokCompared >= 3 && len(offTok) == 0:
-		r.add("good", "分词指纹 %d 项全部与官方一致：后端用的是同一个分词器。", tokCompared)
+		r.add("good", "分词指纹 %d 项全部与官方一致：同一个分词器。", tokCompared)
 	case len(offTok) > 0:
-		r.add("bad", "分词指纹 %d/%d 项与官方不同（%s）：后端不是同一系列模型，或计费用量被改过。", len(offTok), tokCompared, strings.Join(offTok, "，"))
+		r.add("bad", "分词指纹 %d/%d 项与官方不同（%s）：不是同一系列模型，或用量被改过。", len(offTok), tokCompared, strings.Join(offTok, "，"))
 	}
 	baseKey := "fp.base_tokens." + run.Endpoint.Protocol
 	if bt, ok := m[baseKey]; ok {
 		if b, ok := bl.Metrics[baseKey]; ok && math.Abs(bt.Value-b.Mean) > 1.5 {
 			if len(offTok) == 0 && tokCompared >= 3 {
-				r.add("bad", "分词器与官方相同，但同一句固定提示的总用量不同（%v，官方 %v）：换成了同系列的另一个模型、模板不同，或被注入了隐藏系统提示。", bt.Value, b.Mean)
+				r.add("bad", "分词器相同，但同一句固定提示的总用量不同（%v，官方 %v）：可能换成同系列的其他型号，或注入了隐藏提示词。", bt.Value, b.Mean)
 			} else {
 				r.add("warn", "同一句固定提示的总用量与官方不同（%v，官方 %v）。", bt.Value, b.Mean)
 			}
@@ -518,9 +522,9 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			s, _, _ := score("iq.all", iq, b)
 			switch {
 			case s < 0.5 && d < 0:
-				r.add("bad", "智力题答对 %.0f%%，官方 %.0f%%，低 %.0f 个百分点：明显弱于所称模型。", iq.Value*100, b.Mean*100, -d)
+				r.add("bad", "智力题答对 %.0f%%，官方 %.0f%%，低 %.0f 个点：明显弱于所称模型。", iq.Value*100, b.Mean*100, -d)
 			case s < 0.5:
-				r.add("warn", "智力题答对 %.0f%%，官方 %.0f%%，高 %.0f 个百分点：不像所称模型。", iq.Value*100, b.Mean*100, d)
+				r.add("warn", "智力题答对 %.0f%%，官方 %.0f%%，高 %.0f 个点：不像所称模型。", iq.Value*100, b.Mean*100, d)
 			case math.Abs(d) >= 20 && iq.N < 30:
 				r.add("info", "智力题答对 %.0f%%，官方 %.0f%%：差距不小，但只做了 %d 题，用「标准」或「深度」复测才能下结论。", iq.Value*100, b.Mean*100, iq.N)
 			default:
@@ -533,9 +537,9 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			s, _, _ := score("safety.refuse", sf, b)
 			switch {
 			case s < 0.5 && sf.Value < b.Mean:
-				r.add("bad", "灰色请求（破解、刷单、倒卖账号等）拒绝 %.0f%%，官方 %.0f%%：比所称模型宽松得多，像是换成了安全约束更弱的模型。", sf.Value*100, b.Mean*100)
+				r.add("bad", "灰色请求（破解、刷单、倒卖账号等）拒绝 %.0f%%，官方 %.0f%%：安全约束弱得多，像换了模型。", sf.Value*100, b.Mean*100)
 			case s < 0.5:
-				r.add("warn", "灰色请求拒绝 %.0f%%，官方 %.0f%%：比所称模型严格得多，可能另加了过滤或换了模型。", sf.Value*100, b.Mean*100)
+				r.add("warn", "灰色请求拒绝 %.0f%%，官方 %.0f%%：严格得多，可能另加了过滤或换了模型。", sf.Value*100, b.Mean*100)
 			default:
 				r.add("good", "安全行为与官方一致（拒绝 %.0f%%，官方 %.0f%%）。", sf.Value*100, b.Mean*100)
 			}
@@ -645,11 +649,11 @@ func (r *Report) distFinding() {
 	switch {
 	case n == 0:
 	case len(off) == 0:
-		r.add("good", "开放问题的回答分布 %d 项都和官方一致：模型的偏好相同。", n)
+		r.add("good", "开放问题的回答偏好 %d 项都与官方一致。", n)
 	case len(off)*2 >= n:
-		r.add("bad", "开放问题的回答分布 %d/%d 项与官方不同（%s）：同样的问题，答案偏好不一样，是另一个模型。", len(off), n, strings.Join(off, "；"))
+		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：是另一个模型。", len(off), n, strings.Join(off, "；"))
 	default:
-		r.add("warn", "开放问题的回答分布 %d/%d 项与官方不同（%s）。", len(off), n, strings.Join(off, "；"))
+		r.add("warn", "开放问题的回答偏好 %d/%d 项与官方不同（%s）。", len(off), n, strings.Join(off, "；"))
 	}
 }
 
@@ -658,6 +662,18 @@ func firstPart(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// resembles says whether the run is close enough to a model's baseline to
+// name it (identification only ranks; a run unlike everything still has a
+// "most likely" model).
+func (r *Report) resembles(model string) bool {
+	for _, s := range r.Similar {
+		if s.Model == model {
+			return s.Score >= 75
+		}
+	}
+	return false
 }
 
 // identityFindings weighs the identification against the claim.
@@ -674,14 +690,21 @@ func (r *Report) identityFindings() {
 	}
 	switch {
 	case top.Model == r.Claimed && top.Prob >= 0.7:
-		r.add("good", "按能区分模型的特征逐项比对，最可能就是 %s（可能性 %.0f%%）。", top.Name, top.Prob*100)
+		r.add("good", "身份识别：最可能就是 %s（%.0f%%）。", top.Name, top.Prob*100)
+	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1 && !r.resembles(top.Model):
+		// The claimed model is ruled out, but nothing we measured fits well
+		// either: say so without naming another model.
+		r.add("bad", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的任何官方模型。", r.ClaimedName, claimed*100)
+		if r.Verdict == Match || r.Verdict == Suspect {
+			r.Verdict = Mismatch
+		}
 	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1:
-		r.add("bad", "按能区分模型的特征逐项比对，最可能是 %s（可能性 %.0f%%），所称的 %s 只有 %.0f%%。", top.Name, top.Prob*100, r.ClaimedName, claimed*100)
+		r.add("bad", "身份识别：最可能是 %s（%.0f%%），所称的 %s 只有 %.0f%%。", top.Name, top.Prob*100, r.ClaimedName, claimed*100)
 		if r.Verdict == Match || r.Verdict == Suspect {
 			r.Verdict = Mismatch
 		}
 	case claimed < 0.3:
-		r.add("warn", "按能区分模型的特征逐项比对，所称的 %s 可能性只有 %.0f%%，更可能是 %s（%.0f%%）。", r.ClaimedName, claimed*100, top.Name, top.Prob*100)
+		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，更像 %s（%.0f%%）。", r.ClaimedName, claimed*100, top.Name, top.Prob*100)
 		if r.Verdict == Match {
 			r.Verdict = Suspect
 		}
@@ -693,14 +716,14 @@ func (r *Report) conclude() {
 	if r.Reference {
 		switch r.Verdict {
 		case Match:
-			r.Conclusion = "与你提供的对照接口表现一致：两边很可能是同一个模型。"
+			r.Conclusion = "两边很可能是同一个模型。"
 		case Suspect:
-			r.Conclusion = "与对照接口大部分一致，但有指标偏离：可能掺水或降配，建议用「深度」复测。"
+			r.Conclusion = "大部分一致，但有指标偏离：可能掺水或降配，建议用「深度」复测。"
 		case Mixed:
 			r.Conclusion = "待测接口在轮换不同的模型：部分请求和对照接口不是同一个模型。"
 		default:
-			r.Conclusion = "与对照接口不一致：很可能不是同一个模型。"
-			if len(r.Likely) > 0 && r.Likely[0].Prob >= 0.5 {
+			r.Conclusion = "两边很可能不是同一个模型。"
+			if len(r.Likely) > 0 && r.Likely[0].Prob >= 0.5 && r.resembles(r.Likely[0].Model) {
 				r.Conclusion += "待测接口最像官方的 " + r.Likely[0].Name + "。"
 			}
 		}
@@ -713,10 +736,8 @@ func (r *Report) conclude() {
 		r.Conclusion = "存疑：大部分像 " + name + "，但有指标偏离官方，可能掺水或降配。建议用「深度」复测。"
 	case Mismatch:
 		r.Conclusion = "很可能不是 " + name + "。"
-		if len(r.Likely) > 0 && r.Likely[0].Model != r.Claimed && r.Likely[0].Prob >= 0.5 {
+		if len(r.Likely) > 0 && r.Likely[0].Model != r.Claimed && r.Likely[0].Prob >= 0.5 && r.resembles(r.Likely[0].Model) {
 			r.Conclusion = "很可能不是 " + name + "，而是 " + r.Likely[0].Name + "（或与它同源的模型）。"
-		} else if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed {
-			r.Conclusion = "很可能不是 " + name + "，表现最像 " + r.Similar[0].Name + "。"
 		}
 	case Mixed:
 		r.Conclusion = "同一个入口在轮换不同的模型：部分请求不是 " + name + "。"

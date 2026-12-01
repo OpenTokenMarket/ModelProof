@@ -337,6 +337,8 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			}
 			rep = report.BuildAgainst(run, refBl, "对照接口 "+refEP.Model, s.Baselines)
 			rep.RefEndpoint = refEP
+			rs := report.Summarize(refRun)
+			rep.RefSummary = &rs
 		} else {
 			rep = report.Build(run, req.Claimed, s.Baselines)
 		}

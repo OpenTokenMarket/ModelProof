@@ -78,7 +78,7 @@ a { color: var(--primary-ink); }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); padding: 20px; margin-bottom: 16px; }
 .card h2 { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 0 0 4px; }
-.card > .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
+.card .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
 .step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft); color: var(--primary-ink); font-size: 12px; font-weight: 700; }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .link { border: 0; background: none; color: var(--primary-ink); cursor: pointer; padding: 0; font-size: 13px; font-weight: 500; }
@@ -311,4 +311,10 @@ body.export .wrap { max-width: 980px; }
   table.m td.n, table.m th.n { display: none; }
   .hist-row { grid-template-columns: 34px 1fr auto; }
   .hist-row .vp { grid-column: 2; justify-self: start; }
+}
+
+@media (max-width: 640px) {
+  .actions .btn { flex: 1 1 auto; }
+  .actions .spacer { display: none; }
+  #back { flex-basis: 100%; }
 }
