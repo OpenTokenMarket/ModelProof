@@ -129,7 +129,7 @@
       <div class="prog-meta"><span class="prog-pct num" id="pct">0%</span><span class="num" id="eta"></span></div>
       <div class="bar-track"><div class="bar-fill" id="pbar"></div></div>
       <ul class="phases" id="phases"></ul>
-      <div class="actions" style="margin:0"><span class="fine num" id="pcount"></span><span class="spacer"></span><button class="btn ghost" id="cancel" type="button">取消</button></div>
+      <div class="actions" style="margin:0"><span class="prog-now" id="pnow"></span><span class="fine num" id="pcount"></span><span class="spacer"></span><button class="btn ghost" id="cancel" type="button">取消</button></div>
       <div class="log hidden" id="plog"></div>
     </section>
   </section>
@@ -139,8 +139,8 @@
     <div class="actions">
       <button class="btn ghost" id="back" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>新的检测</button>
       <span class="spacer"></span>
-      <button class="btn ghost" id="exportJson" type="button">导出数据</button>
-      <button class="btn" id="exportHtml" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>导出报告</button>
+      <button class="btn ghost" id="exportJson" type="button" title="原始数据，可用于对比或存档">导出数据（JSON）</button>
+      <button class="btn" id="exportHtml" type="button" title="单个网页文件，可直接发给别人"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>导出报告（HTML）</button>
     </div>
     <div id="report"></div>
   </section>
@@ -154,6 +154,7 @@
     <div class="hist" id="hist"></div>
   </section>
 </main>
+<div class="mobile-start" id="mobileStart"><div class="info"><b id="msModel">未选择模型</b><span id="msInfo"></span></div><button class="btn" id="start2" type="button">开始检测</button></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="brands.js"></script>
 <script src="report.js"></script>

@@ -247,7 +247,11 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			j.push(func() { j.events = append(j.events, suite.Event{Phase: "detect", Note: "识别接口协议"}) })
 			p, err := llm.Detect(ctx, ep)
 			if err != nil {
-				j.push(func() { j.done, j.err = true, "连接失败："+trimErr(err) })
+				msg := friendly(err)
+				if ctx.Err() != nil {
+					msg = "已取消"
+				}
+				j.push(func() { j.done, j.err = true, msg })
 				return
 			}
 			ep.Protocol = p
@@ -256,7 +260,7 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			Progress: func(e suite.Event) { j.push(func() { j.events = append(j.events, e) }) }}
 		run, err := runner.Run(ctx)
 		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
-			msg := trimErr(err)
+			msg := friendly(err)
 			if ctx.Err() != nil {
 				msg = "已取消"
 			}
@@ -280,6 +284,34 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		})
 	}()
 	writeJSON(w, map[string]string{"id": id})
+}
+
+// friendly says what went wrong in words a buyer can act on, followed by
+// the technical detail.
+func friendly(err error) string {
+	m := err.Error()
+	low := strings.ToLower(m)
+	var hint string
+	switch {
+	case strings.Contains(m, "HTTP 401") || strings.Contains(m, "HTTP 403"):
+		hint = "API Key 无效或没有权限，检查 Key 是否复制完整、是否还有余额。"
+	case strings.Contains(m, "HTTP 404"):
+		hint = "地址找不到接口：检查 Base URL（很多接口需要以 /v1 结尾）。"
+	case strings.Contains(low, "model") && (strings.Contains(m, "HTTP 400") || strings.Contains(m, "HTTP 422")):
+		hint = "接口不认识这个模型 ID，检查「模型 ID」是否和卖家给的一致。"
+	case strings.Contains(m, "HTTP 429"):
+		hint = "接口一直限流（已自动重试）：把「高级 → 同时发起的调用」调成 1，或稍后再测。"
+	case strings.Contains(m, "HTTP 402") || strings.Contains(low, "insufficient") || strings.Contains(low, "quota") || strings.Contains(low, "balance"):
+		hint = "账户余额或额度不足。"
+	case strings.Contains(low, "connection refused") || strings.Contains(low, "no such host") || strings.Contains(low, "timeout") ||
+		strings.Contains(low, "deadline") || strings.Contains(low, "tls") || strings.Contains(low, "eof"):
+		hint = "连不上这个地址：检查 Base URL 和网络；需要代理的地址请先打开系统代理。"
+	case strings.Contains(m, "every call failed"):
+		hint = "所有调用都失败了。"
+	default:
+		hint = "检测失败。"
+	}
+	return hint + "（" + trimErr(err) + "）"
 }
 
 func trimErr(err error) string {
@@ -466,6 +498,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		BaseURL string    `json:"base_url"`
 		Model   string    `json:"model"`
 		Tier    string    `json:"tier"`
+		Dims    int       `json:"dims"`
 	}
 	items := []item{}
 	files, _ := filepath.Glob(filepath.Join(s.HistoryDir, "*.json"))
@@ -478,6 +511,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 			Text: rep.VerdictText, Overall: rep.Overall, Tier: rep.Summary.Tier}
 		if rep.Run != nil {
 			it.BaseURL, it.Model = rep.Run.Endpoint.BaseURL, rep.Run.Endpoint.Model
+			it.Dims = len(rep.Run.Dims)
 		}
 		items = append(items, it)
 	}

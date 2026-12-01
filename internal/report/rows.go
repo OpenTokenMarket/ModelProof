@@ -18,6 +18,7 @@ var labels = map[string]string{
 	"fp.tok.digits":         "分词：长数字",
 	"fp.tok.ja":             "分词：日文",
 	"fp.tools":              "工具调用",
+	"fp.reasoning":          "输出可见推理过程",
 	"iq.all":                "智力：全部",
 	"iq.arith":              "智力：大数乘法",
 	"iq.code":               "智力：代码追踪",
@@ -102,7 +103,7 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 		switch {
 		case m.Kind == suite.KindRate:
 			row.Note = fmt.Sprintf("%d 次", m.N)
-		case m.Kind == suite.KindScalar && m.N > 1 && m.Value != 0:
+		case m.Kind == suite.KindScalar && m.N > 1 && math.Abs(m.Value) >= 5 && m.Unit != "tokens":
 			row.Note = fmt.Sprintf("%d 次，波动 ±%.0f%%", m.N, m.SD/math.Abs(m.Value)*100)
 		}
 		if bl != nil {

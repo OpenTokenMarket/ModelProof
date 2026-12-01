@@ -322,6 +322,10 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 	col := &collector{run: run, client: r.Client, rates: map[string][2]int{}, samples: map[string][]float64{},
 		exact: map[string][]float64{}, hists: map[string]map[string]int{}, meta: map[string]Metric{}}
 	jobs := r.plan()
+	totalCalls := 0
+	for _, j := range jobs {
+		totalCalls += max(j.calls, 1)
+	}
 	workers := r.Workers
 	if workers <= 0 {
 		workers = 2
@@ -339,7 +343,7 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 			for j := range queue {
 				err := j.run(ctx, col)
 				mu.Lock()
-				done++
+				done += max(j.calls, 1)
 				d := done
 				mu.Unlock()
 				if r.Progress != nil {
@@ -347,7 +351,7 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 					if err != nil {
 						note = trim(err.Error(), 160)
 					}
-					r.Progress(Event{Phase: j.phase, Done: d, Total: len(jobs), Note: note})
+					r.Progress(Event{Phase: j.phase, Done: d, Total: totalCalls, Note: note})
 				}
 			}
 		}()

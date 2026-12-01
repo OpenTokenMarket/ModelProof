@@ -42,7 +42,7 @@
   ];
   var saved = store('setup') || {};
   var state = {
-    claimed: saved.claimed || '', tier: saved.tier || 'standard', proto: 'auto', workers: 3,
+    claimed: saved.claimed || '', tier: saved.tier || 'standard', proto: saved.proto || 'auto', workers: saved.workers || 3,
     dims: Array.isArray(saved.dims) && saved.dims.length ? saved.dims.slice() : DIMS.map(function (d) { return d.id; }),
     info: null, id: '', view: 'setup', last: null
   };
@@ -66,6 +66,7 @@
   function show(view) {
     state.view = view;
     ['Setup', 'Progress', 'Result', 'History'].forEach(function (v) { $('v' + v).classList.toggle('hidden', v.toLowerCase() !== view); });
+    document.body.classList.toggle('setup-view', view === 'setup');
     $('navTest').setAttribute('aria-current', view === 'history' ? 'false' : 'page');
     $('navHist').setAttribute('aria-current', view === 'history' ? 'page' : 'false');
     window.scrollTo(0, 0);
@@ -85,15 +86,15 @@
       };
     });
   }
-  seg('proto', state.proto, function (v) { state.proto = v; });
+  seg('proto', state.proto, function (v) { state.proto = v; remember(); });
   seg('tier', state.tier, function (v) { state.tier = v; remember(); renderDims(); renderSummary(); });
-  seg('workers', state.workers, function (v) { state.workers = +v; renderSummary(); });
+  seg('workers', state.workers, function (v) { state.workers = +v; remember(); renderDims(); });
 
   $('eye').onclick = function () { var k = $('key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   ['base', 'model', 'key'].forEach(function (id) {
     $(id).addEventListener('input', function () { $(id).classList.remove('bad'); if (id === 'base') $('baseErr').classList.add('hidden'); remember(); renderSummary(); });
   });
-  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims }); }
+  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims, proto: state.proto, workers: state.workers }); }
 
   // ---- models ----
   function renderModels() {
@@ -121,7 +122,7 @@
   function pickModel(id) {
     state.claimed = id;
     Array.prototype.forEach.call(document.querySelectorAll('.model'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.id === id)); });
-    $('model').placeholder = id;
+    $('model').placeholder = '留空即用 ' + id;
     remember(); renderSummary();
   }
 
@@ -184,16 +185,20 @@
     $('sumOut').textContent = tot.calls ? '最多约 ' + fmtTok(tot.output_tokens) : '—';
     $('sumTime').textContent = tot.calls ? fmtTime(tot.seconds / state.workers) : '—';
     state.total = tot;
+    $('msModel').textContent = md ? md.display : '未选择模型';
+    $('msInfo').textContent = tot.calls ? tot.calls + ' 次调用 · ' + fmtTime(tot.seconds / state.workers) : '未选测试项';
   }
 
   // ---- start ----
   function fail(msg, field) { $('err').textContent = msg; if (field) { $(field).classList.add('bad'); $(field).focus(); } }
+  $('start2').onclick = function () { $('start').click(); };
   $('start').onclick = function () {
     $('err').textContent = '';
     var base = $('base').value.trim(), key = $('key').value.trim(), model = $('model').value.trim() || state.claimed;
     if (!base) return fail('请填写 Base URL', 'base');
     if (!/^https?:\/\/[^\s/]+/i.test(base)) { $('baseErr').textContent = '以 http:// 或 https:// 开头，例如 https://api.example.com/v1'; $('baseErr').classList.remove('hidden'); return fail('Base URL 格式不对', 'base'); }
     if (!key) return fail('请填写 API Key', 'key');
+    if (/\s/.test(key)) return fail('API Key 里有空格或换行，请重新复制', 'key');
     if (!state.claimed) { fail('请选择卖家声称的模型'); $('models').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!state.dims.length) return fail('至少选择一个测试项');
     $('start').disabled = true;
@@ -224,6 +229,7 @@
         if (count[p]) li.appendChild(el('span', 'cnt', count[p] + ' 次'));
         ul.appendChild(li);
       });
+      var now = $('pnow'); now.textContent = '正在测 '; now.appendChild(el('b', null, PHASE_NAME[cur] || cur));
     }
     paint();
     var es = new EventSource('/api/events?id=' + encodeURIComponent(state.id) + '&t=' + encodeURIComponent(token));
@@ -241,7 +247,7 @@
         if (e.done >= 3) { var left = el2 / e.done * (e.total - e.done); $('eta').textContent = '已用 ' + mmss(el2) + ' · 还需 ' + mmss(left); }
         else $('eta').textContent = '已用 ' + mmss(el2);
       }
-      if (e.note) { $('plog').classList.remove('hidden'); $('plog').textContent += e.note + '\n'; $('plog').scrollTop = 1e9; }
+      if (e.note && e.phase !== 'detect') { $('plog').classList.remove('hidden'); $('plog').textContent += e.note + '\n'; $('plog').scrollTop = 1e9; }
       paint();
     });
     es.addEventListener('done', function (ev) {
@@ -249,9 +255,11 @@
       var d = JSON.parse(ev.data);
       if (!d.report) {
         show('setup');
-        fail(d.error === '已取消' ? '已取消检测' : '检测失败：' + (d.error || '未知错误'));
+        if (d.error === '已取消') { toast('已取消检测'); return; }
+        fail(d.error || '检测失败');
         return;
       }
+      state.fromHistory = false; $('back').lastChild.textContent = '新的检测';
       state.last = d.report;
       showReport(d.report);
       if (d.error) toast('部分调用失败，结果可信度下降');
@@ -279,7 +287,7 @@
   }
   $('exportHtml').onclick = function () { download('html'); };
   $('exportJson').onclick = function () { download('json'); };
-  $('back').onclick = function () { show('setup'); };
+  $('back').onclick = function () { if (state.fromHistory) { loadHistory(); show('history'); } else show('setup'); };
 
   // ---- history ----
   function loadHistory() {
@@ -298,7 +306,10 @@
       items.forEach(function (it) {
         var row = el('div', 'hist-row'); row.tabIndex = 0; row.setAttribute('role', 'button');
         row.appendChild(MP.logo(MP.makerOf(it.claimed)));
-        var t = el('div'); t.appendChild(el('b', null, it.claimed_name)); t.appendChild(el('div', 'h-sub', (host(it.base_url) || it.base_url) + ' · ' + it.model)); row.appendChild(t);
+        var t = el('div'); t.appendChild(el('b', null, it.claimed_name));
+        var tiers = { quick: '快速', standard: '标准', deep: '深度' };
+        t.appendChild(el('div', 'h-sub', shortURL(it.base_url) + ' · ' + it.model + ' · ' + (tiers[it.tier] || it.tier) + (it.dims && it.dims < 5 ? ' · ' + it.dims + ' 项' : '')));
+        row.appendChild(t);
         row.appendChild(el('span', 'vp vp-' + it.verdict, shortVerdict(it.verdict)));
         row.appendChild(el('span', 'h-date', new Date(it.created).toLocaleString('zh-CN', { hour12: false })));
         var right = el('div'); right.style.display = 'flex'; right.style.alignItems = 'center'; right.style.gap = '6px';
@@ -311,13 +322,14 @@
           api('/api/history/delete?id=' + encodeURIComponent(it.id), {}).then(function () { toast('已删除'); loadHistory(); });
         };
         right.appendChild(del); row.appendChild(right);
-        function open() { api('/api/history/report?id=' + encodeURIComponent(it.id)).then(function (rep) { state.id = it.id; showReport(rep); }).catch(function (e) { toast('打不开：' + e.message); }); }
+        function open() { api('/api/history/report?id=' + encodeURIComponent(it.id)).then(function (rep) { state.id = it.id; showReport(rep); state.fromHistory = true; $('back').lastChild.textContent = '返回历史记录'; $('navHist').setAttribute('aria-current', 'page'); $('navTest').setAttribute('aria-current', 'false'); }).catch(function (e) { toast('打不开：' + e.message); }); }
         row.onclick = open;
         row.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } };
         box.appendChild(row);
       });
     }).catch(function (e) { box.appendChild(el('div', 'empty card', '读取失败：' + e.message)); });
   }
+  function shortURL(u) { try { var x = new URL(u); return x.host + (x.pathname === '/' ? '' : x.pathname.replace(/\/$/, '')); } catch (e) { return u || ''; } }
   function shortVerdict(v) { return { match: '一致', suspect: '存疑', mismatch: '不一致', mixed: '混合路由', no_baseline: '无基线' }[v] || v; }
 
   // ---- boot ----
@@ -325,7 +337,8 @@
     state.info = info;
     if (state.claimed && !modelById(state.claimed)) state.claimed = '';
     renderModels(); renderDims(); renderSummary();
-    if (state.claimed) $('model').placeholder = state.claimed;
+    if (state.claimed) $('model').placeholder = '留空即用 ' + state.claimed;
+    show('setup');
     if (info.app) {
       var ping = function () { api('/api/ping', {}).catch(function () {}); };
       ping(); setInterval(ping, 10000);

@@ -72,11 +72,16 @@
     var maker = window.MP ? MP.makerOf(r.claimed) : 'other';
     var meta = h('div', { class: 'meta' }, [
       h('div', {}, ['所称模型 ', h('b', { text: r.claimed_name }), '　接口模型 ', h('b', { text: ep.model || '—' })]),
-      h('div', {}, ['地址 ', h('b', { text: ep.base_url || '—' }), ep.protocol ? '（' + ep.protocol + '）' : '']),
+      h('div', {}, ['地址 ', h('b', { text: ep.base_url || '—' }), ep.protocol ? h('span', { class: 'nowrap', text: '（' + ep.protocol + '）' }) : '']),
       h('div', { text: r.baseline ? '官方基线：' + r.baseline.source + ' · ' + r.baseline.measured + ' · ' + r.baseline.runs + ' 轮' : '官方基线：暂无，只给出绝对指标' })
     ]);
+    var legend = r.overall >= 0 ? h('div', { class: 'legend' }, [
+      h('span', {}, [h('i', { style: 'background:var(--success)' }), '80 以上：与官方一致']),
+      h('span', {}, [h('i', { style: 'background:var(--warning)' }), '60–79：存疑']),
+      h('span', {}, [h('i', { style: 'background:var(--danger)' }), '60 以下：不一致'])]) : null;
     el.appendChild(h('section', { class: 'card hero fade-in' }, [ring(r.overall),
-      h('div', {}, [h('p', { class: 'verdict v-' + r.verdict }, [icon(VERDICT_ICON[r.verdict] || 'info'), r.verdict_text]), meta])]));
+      h('div', {}, [h('p', { class: 'verdict v-' + r.verdict }, [icon(VERDICT_ICON[r.verdict] || 'info'), r.verdict_text]),
+        r.conclusion ? h('p', { class: 'conclusion', text: r.conclusion }) : null, meta, legend])]));
 
     // distance to every official model
     if (window.MP) {
@@ -94,7 +99,11 @@
           MP.logo(MP.makerOf(row.m.id)), h('span', { text: row.m.name + (row.m.id === r.claimed ? '（所称）' : '') }), h('div', { class: 'track' }, [i]), val]));
       });
       setTimeout(function () { bars.forEach(function (b) { b[0].style.width = b[1] + '%'; }); }, 40);
-      el.appendChild(card('与各官方模型的相似度', [sim], '这个接口的表现和每个官方模型差多远。分数越高越像；所称模型应当排第一。'));
+      var simNote = '这个接口和每个官方模型有多像（0–100）。真货应当是所称模型排第一，且分数在 80 以上。';
+      if (!r.baseline) simNote = '所称模型还没有官方基线，下面只能看出它更像哪些已测过的模型。';
+      var sims = r.similar || [];
+      if (r.baseline && sims.length > 1 && sims[0].model === r.claimed && sims[0].score - sims[1].score <= 3) simNote += ' 注意：第一名和第二名只差 ' + (sims[0].score - sims[1].score) + ' 分，区分度低。';
+      el.appendChild(card('与各官方模型的相似度', [sim], simNote));
     }
 
     // dimensions
@@ -127,11 +136,11 @@
       var dd = (r.dims || []).filter(function (x) { return x.key === dim; })[0];
       var tb = h('tbody');
       list.forEach(function (row) {
-        tb.appendChild(h('tr', {}, [h('td', { class: 'l', text: row.label }), h('td', { text: row.value }), h('td', { text: row.base || '—' }), h('td', {}, [pill(row.score)]), h('td', { class: 'n', text: row.note || '' })]));
+        tb.appendChild(h('tr', {}, [h('td', { class: 'l', text: row.label }), h('td', {}, [pill(row.score)]), h('td', { text: row.value }), h('td', { text: row.base || '—' }), h('td', { class: 'n', text: row.note || '' })]));
       });
       box.push(h('details', { class: 'grp' }, [
         h('summary', {}, [DIMNAME[dim] || dim, dd ? pill(dd.score) : null, h('span', { class: 'fine', text: list.length + ' 项' })]),
-        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '本次' }), h('th', { text: '官方' }), h('th', { text: '一致' }), h('th', { text: '' })])]), tb])])
+        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致' }), h('th', { text: '本次' }), h('th', { text: '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
       ]));
     });
     if (box.length) el.appendChild(card('全部指标', box, '点开各维度查看每一项与官方的对比。'));
@@ -141,7 +150,7 @@
     var errs = (r.run && r.run.errors) || [];
     el.appendChild(card('本次测试', [
       h('div', { class: 'stats' }, [
-        h('span', {}, ['深度 ', h('b', { text: TIER[s.tier] || s.tier || '—' })]),
+        h('span', {}, ['测试深度 ', h('b', { text: TIER[s.tier] || s.tier || '—' })]),
         h('span', {}, ['调用 ', h('b', { text: String(s.calls || 0) }), s.errors ? '（' + s.errors + ' 次失败）' : '']),
         h('span', {}, ['输入 ', h('b', { text: (s.tokens_in || 0).toLocaleString() }), ' token']),
         h('span', {}, ['输出 ', h('b', { text: (s.tokens_out || 0).toLocaleString() }), ' token']),

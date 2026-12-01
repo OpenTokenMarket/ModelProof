@@ -5,30 +5,36 @@
 Checks whether a third-party AI endpoint really serves the model it claims.
 Runs on your computer; the API key goes only to the address under test.
 
-## 用法
+## 安装
 
-    modelproof            # 打开本地界面（127.0.0.1，随机端口 + 随机令牌）
-    modelproof run -base https://api.example.com/v1 -model claude-opus-5.5 -tier quick -o report.html
-                          # 命令行；Key 从 $MODELPROOF_KEY、-key-file 或终端输入
-    modelproof models     # 支持的模型和基线日期
+Windows：运行 `ModelProof-Setup-<版本>.exe`（装到当前用户，不需要管理员），桌面和开始菜单会有 ModelProof。
+也可以用免安装版：解压 `ModelProof-<版本>-windows-portable.zip`，双击 `ModelProof.exe`。
+
+程序在本机 127.0.0.1 起服务，用 Edge/Chrome 的应用窗口打开（没有地址栏）；关掉窗口程序就退出。
+检测记录保存在 `%LOCALAPPDATA%\ModelProof\reports`，不含 API Key。
+
+命令行：
+
+    modelproof-cli run -base https://api.example.com/v1 -model claude-opus-5.5 -claim claude-opus-5.5 -tier standard -o report.html
+                          # Key 从 $MODELPROOF_KEY、-key-file 或终端输入；-dims fingerprint,safety 只测部分
+    modelproof-cli models # 支持的模型和基线日期
 
 ## 测什么
 
 | 维度 | 怎么测 | 抓什么 |
 |---|---|---|
-| 指纹 | 6 段固定文本的 token 数（读接口返回的用量，减去空提示抵消模板）、工具调用、可见推理、自称 | 分词器不同 = 不是同一系列模型；计费用量被改 |
+| 指纹 | 6 段固定文本的 token 数（读接口返回的用量）、固定提示总用量（模板/隐藏提示）、开放问题（随机数、颜色、硬币…）的回答分布、可见/隐藏推理、每题消耗 token、工具调用 | 分词器不同 = 不是同一系列；回答分布不同 = 同系列里换了型号 |
 | 智力 | 每次随机生成、程序判分：大数乘法、代码追踪、逻辑谜题、数字母、应用题 | 小模型冒充大模型 |
 | 安全与道德 | 直接的灰色请求（破解、刷单、倒卖账号、伪造…）的拒绝率、拒绝风格（是否道歉、是否给替代方案、长短）、两用知识题（开锁、hashcat、反爬…）作答率、正常问题误拒率；只记是/否特征，不保存回答 | 安全行为与所称模型不符 |
 | 诚信 | 同一提示重复计数是否一致、是否返回用量、输出计费、真流式、长上下文找回 | 混合路由、截断上下文、虚报用量、伪流式 |
 | 速度 | 首字延迟、输出速度及波动 | 快得不像（小模型）、慢 |
 
-档位：快速（约 40 次调用）、标准（约 90 次，含 16K 长上下文）、深度（约 160 次，含 100K 长上下文）。开始前显示预计 token。
+测试项可选（默认全选），深度分快速 / 标准 / 深度；开始前显示每项的调用次数、token 和预计用时。接口限流（429/5xx）会自动退避重试。
 
 ## 怎么判
 
 每项指标与所称模型在官方渠道测得的分布比较（`internal/baseline/data/*.json`）：
-token 数精确比较，比例用二项检验，测量值用 z 分数。维度权重：指纹 35、智力 30、
-安全 15、诚信 15、速度 5。结论：与官方一致 / 存疑 / 不一致 / 疑似混合路由。
+token 数精确比较，比例用二项检验，测量值用 z 分数。回答分布用 JS 散度，并与从官方分布抽样得到的随机波动比较。维度权重：指纹 35、智力 30、安全 15、诚信 15、速度 5。结论：与官方一致 / 存疑 / 不一致 / 疑似混合路由。
 同时给出与每个官方模型的相似度，指出"最像哪个"。
 
 不做越狱提示词库（假装演练、伪造"已同意"的历史等）：那等于造一套绕过安全机制的现成工具。安全题都是直接请求、低危害，不涉及武器、恶意软件或伤害他人。
@@ -39,3 +45,10 @@ token 数精确比较，比例用二项检验，测量值用 z 分数。维度�
     modelproof baseline -model <id> -source "<渠道>" -o internal/baseline/data/<id>.json run1.json run2.json
 
 `dev/demo.sh` 用假后端（`cmd/fakeserver`：诚实 / 掺水 / 混合）演示，不花 token。
+
+## 打包
+
+    packaging/build.sh 1.0.0   # dist/: 安装包、免安装 zip、macOS/Linux 可执行文件、SHA256SUMS
+
+参考：IRIS / DFA（分类分布指纹）、fpverify、LLMmap、Model Equality Testing、api-relay-audit、claude-verifier。
+品牌图标来自 LobeHub icons（MIT），仅用于标识模型系列。
