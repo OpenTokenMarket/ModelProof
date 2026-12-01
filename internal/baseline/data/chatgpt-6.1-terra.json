@@ -1,7 +1,8 @@
 {
   "model": "chatgpt-6.1-terra",
   "source": "OpenTokenMarket 官方自营（gpt-6.1-terra）",
-  "measured": "2026-12-01",
+  "measured": "2026-12-01 21:48",
+  "updated": "2026-12-01T21:48:06+08:00",
   "runs": 2,
   "tiers": [
     "standard"

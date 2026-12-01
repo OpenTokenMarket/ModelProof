@@ -1,7 +1,8 @@
 {
   "model": "claude-haiku-5.5",
   "source": "OpenTokenMarket 官方自营（claude-haiku-5-5）",
-  "measured": "2026-12-01",
+  "measured": "2026-12-01 21:59",
+  "updated": "2026-12-01T21:59:36+08:00",
   "runs": 4,
   "tiers": [
     "standard"

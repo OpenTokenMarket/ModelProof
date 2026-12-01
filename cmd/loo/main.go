@@ -55,7 +55,7 @@ func main() {
 			panic(err)
 		}
 		var r suite.Run
-		if json.Unmarshal(b, &r) != nil || len(r.Errors) > 0 {
+		if json.Unmarshal(b, &r) != nil {
 			continue
 		}
 		f.run = &r
@@ -112,6 +112,13 @@ func main() {
 			cell := fmt.Sprintf("%s%-3.0f", short[rep.Verdict], rep.Overall)
 			if id == f.model {
 				self = cell
+				if os.Getenv("DETAIL") != "" && rep.Verdict != report.Match {
+					for _, x := range rep.Findings {
+						if x.Level == "bad" || x.Level == "warn" {
+							fmt.Printf("    [%s] %s %s\n", f.model, x.Level, x.Text)
+						}
+					}
+				}
 				honest++
 				if rep.Verdict == report.Match {
 					honestPass++

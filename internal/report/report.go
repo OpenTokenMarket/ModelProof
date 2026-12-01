@@ -203,6 +203,9 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 		n0 := math.Max(float64(b.N), 1)
 		p0 := (b.Mean*n0 + 0.5) / (n0 + 1)
 		v := p0 * (1 - p0)
+		if isGenerated(key) {
+			v *= iqOverdispersion
+		}
 		sd := math.Sqrt(v/math.Max(float64(m.N), 1) + v/n0)
 		z = (m.Value - p0) / sd
 		// Checks an honest endpoint always passes: a clear miss is a fail,

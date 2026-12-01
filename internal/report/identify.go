@@ -32,6 +32,13 @@ const (
 	temperature = 2.0
 )
 
+// iqOverdispersion widens the spread of scores on generated questions: each
+// run draws new questions of random size, so runs differ more than coin
+// flips would.
+const iqOverdispersion = 3.0
+
+func isGenerated(key string) bool { return strings.HasPrefix(key, "iq.") }
+
 func identifying(key string) bool {
 	switch {
 	case strings.HasPrefix(key, "speed."), strings.HasPrefix(key, "fp.self."),
@@ -44,7 +51,7 @@ func identifying(key string) bool {
 }
 
 // loglik is the log-likelihood of a measured metric under a baseline.
-func loglik(m suite.Metric, b baseline.Stat) (float64, bool) {
+func loglik(key string, m suite.Metric, b baseline.Stat) (float64, bool) {
 	switch m.Kind {
 	case suite.KindExact:
 		diff := math.Abs(m.Value - b.Mean)
@@ -60,7 +67,11 @@ func loglik(m suite.Metric, b baseline.Stat) (float64, bool) {
 		p := (b.Mean*n0 + 0.5) / (n0 + 1)
 		p = math.Min(0.98, math.Max(0.02, p))
 		k := math.Round(m.Value * float64(m.N))
-		return k*math.Log(p) + (float64(m.N)-k)*math.Log(1-p), true
+		ll := k*math.Log(p) + (float64(m.N)-k)*math.Log(1-p)
+		if isGenerated(key) {
+			ll /= iqOverdispersion // questions differ in difficulty from run to run
+		}
+		return ll, true
 	case suite.KindDist:
 		if len(m.Hist) == 0 || len(b.Dist) == 0 {
 			return 0, false
@@ -108,8 +119,9 @@ func identify(run *suite.Run, baselines map[string]*baseline.Baseline) []Candida
 		if !identifying(key) {
 			continue
 		}
-		// A candidate whose baseline lacks the metric gets the median of the
-		// others: no evidence either way.
+		// A candidate whose baseline lacks the metric gets no evidence
+		// against it (the best known value): a gap in our data must not
+		// accuse anyone.
 		lls := make([]float64, len(models))
 		have := make([]bool, len(models))
 		var known []float64
@@ -118,7 +130,7 @@ func identify(run *suite.Run, baselines map[string]*baseline.Baseline) []Candida
 			if !has {
 				continue
 			}
-			if ll, good := loglik(m, b); good {
+			if ll, good := loglik(key, m, b); good {
 				lls[i], have[i] = ll, true
 				known = append(known, ll)
 			}
@@ -127,10 +139,10 @@ func identify(run *suite.Run, baselines map[string]*baseline.Baseline) []Candida
 			continue
 		}
 		sort.Float64s(known)
-		med := known[len(known)/2]
+		top := known[len(known)-1]
 		for i := range lls {
 			if !have[i] {
-				lls[i] = med
+				lls[i] = top
 			}
 		}
 		used++
@@ -160,5 +172,43 @@ func identify(run *suite.Run, baselines map[string]*baseline.Baseline) []Candida
 		out[i] = Candidate{Model: md.ID, Name: md.Display, Prob: math.Round(probs[i]/sum*1000) / 1000}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Prob > out[j].Prob })
+	return out
+}
+
+// Contribution is one metric's share of the evidence between two models
+// (positive favours a).
+type Contribution struct {
+	Key   string
+	Delta float64
+}
+
+// Explain lists the metrics that separate models a and b for a run, largest
+// first (for tuning and for the report's evidence).
+func Explain(run *suite.Run, baselines map[string]*baseline.Baseline, a, b string) []Contribution {
+	ba, bb := baselines[a], baselines[b]
+	if ba == nil || bb == nil {
+		return nil
+	}
+	var out []Contribution
+	for key, m := range run.Metrics {
+		if !identifying(key) {
+			continue
+		}
+		sa, oka := ba.Metrics[key]
+		sb, okb := bb.Metrics[key]
+		if !oka || !okb {
+			continue
+		}
+		la, g1 := loglik(key, m, sa)
+		lb, g2 := loglik(key, m, sb)
+		if !g1 || !g2 {
+			continue
+		}
+		d := math.Max(math.Min(la-lb, llCap), -llCap)
+		if d != 0 {
+			out = append(out, Contribution{key, d})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return math.Abs(out[i].Delta) > math.Abs(out[j].Delta) })
 	return out
 }

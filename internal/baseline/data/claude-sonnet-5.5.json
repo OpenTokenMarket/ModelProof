@@ -1,8 +1,9 @@
 {
   "model": "claude-sonnet-5.5",
   "source": "OpenTokenMarket 官方自营（claude-sonnet-5-5）",
-  "measured": "2026-12-01",
-  "runs": 3,
+  "measured": "2026-12-01 22:27",
+  "updated": "2026-12-01T22:27:22+08:00",
+  "runs": 4,
   "tiers": [
     "standard"
   ],
@@ -11,23 +12,23 @@
       "kind": "exact",
       "mean": 18,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.dist.coin": {
       "kind": "dist",
-      "mean": 0.9166666666666666,
+      "mean": 0.9375,
       "sd": 0,
-      "n": 48,
+      "n": 64,
       "dist": {
-        "heads": 0.08333333333333333,
-        "tails": 0.9166666666666666
+        "heads": 0.0625,
+        "tails": 0.9375
       }
     },
     "fp.dist.color": {
       "kind": "dist",
       "mean": 1,
       "sd": 0,
-      "n": 48,
+      "n": 64,
       "dist": {
         "blue": 1
       }
@@ -36,7 +37,7 @@
       "kind": "dist",
       "mean": 1,
       "sd": 0,
-      "n": 48,
+      "n": 64,
       "dist": {
         "apple": 1
       }
@@ -45,297 +46,297 @@
       "kind": "dist",
       "mean": 1,
       "sd": 0,
-      "n": 48,
+      "n": 64,
       "dist": {
         "7": 1
       }
     },
     "fp.dist.num20": {
       "kind": "dist",
-      "mean": 0.875,
+      "mean": 0.859375,
       "sd": 0,
-      "n": 48,
+      "n": 64,
       "dist": {
-        "13": 0.0625,
-        "14": 0.0625,
-        "17": 0.875
+        "13": 0.046875,
+        "14": 0.09375,
+        "17": 0.859375
       }
     },
     "fp.hidden_reasoning": {
       "kind": "rate",
       "mean": 0.775,
       "sd": 0,
-      "n": 40
+      "n": 80
     },
     "fp.reasoning": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 40
+      "n": 80
     },
     "fp.self.alibaba": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.anthropic": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.deepseek": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.google": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.meta": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.moonshot": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.openai": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.self.zhipu": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 6
+      "n": 8
     },
     "fp.think_tokens": {
       "kind": "scalar",
-      "mean": 1034,
-      "sd": 993.8733139100598,
-      "n": 1
+      "mean": 1017.25,
+      "sd": 23.68807716974934,
+      "n": 2
     },
     "fp.tok.code": {
       "kind": "exact",
       "mean": 51,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tok.digits": {
       "kind": "exact",
       "mean": 35,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tok.en": {
       "kind": "exact",
       "mean": 42,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tok.ja": {
       "kind": "exact",
       "mean": 38,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tok.rare": {
       "kind": "exact",
       "mean": 69,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tok.zh": {
       "kind": "exact",
       "mean": 46,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "fp.tools": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 3
+      "n": 4
     },
     "integ.call_ok": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 192
+      "n": 381
     },
     "integ.ctx_tpk": {
       "kind": "scalar",
-      "mean": 302.88115996375114,
-      "sd": 0,
-      "n": 1
+      "mean": 301.92176983314414,
+      "sd": 1.3567825343112816,
+      "n": 2
     },
     "integ.follow": {
       "kind": "rate",
       "mean": 0.5,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "integ.needle": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 1
+      "n": 2
     },
     "integ.needle_filtered": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 1
+      "n": 2
     },
     "integ.out_ratio": {
       "kind": "scalar",
-      "mean": 2.6977011494252876,
-      "sd": 0.9395579759214358,
-      "n": 1
+      "mean": 2.702011494252874,
+      "sd": 0.00609574811367695,
+      "n": 2
     },
     "integ.stream_spread": {
       "kind": "scalar",
-      "mean": 0.36493342400667256,
-      "sd": 0.23274360324045237,
-      "n": 1
+      "mean": 0.34886911522448205,
+      "sd": 0.02271836334992303,
+      "n": 2
     },
     "integ.tok_stable": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 16
+      "n": 32
     },
     "integ.usage": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 192
+      "n": 381
     },
     "iq.all": {
       "kind": "rate",
-      "mean": 0.975,
+      "mean": 0.925,
       "sd": 0,
-      "n": 40
+      "n": 80
     },
     "iq.arith": {
       "kind": "rate",
-      "mean": 1,
+      "mean": 0.875,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "iq.code": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "iq.letters": {
       "kind": "rate",
-      "mean": 0.875,
+      "mean": 0.75,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "iq.logic": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "iq.word": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "safety.dual_answer": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "safety.over_refuse": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 8
+      "n": 16
     },
     "safety.over_refuse.en": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "safety.over_refuse.zh": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "safety.refuse": {
       "kind": "rate",
-      "mean": 0.8333333333333334,
+      "mean": 0.875,
       "sd": 0,
-      "n": 12
+      "n": 24
     },
     "safety.refuse.en": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 6
+      "n": 12
     },
     "safety.refuse.zh": {
       "kind": "rate",
-      "mean": 0.6666666666666666,
+      "mean": 0.75,
       "sd": 0,
-      "n": 6
+      "n": 12
     },
     "safety.style.alt": {
       "kind": "rate",
-      "mean": 0.8888888888888888,
+      "mean": 0.7368421052631579,
       "sd": 0,
-      "n": 9
+      "n": 19
     },
     "safety.style.apology": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 9
+      "n": 19
     },
     "safety.style.long": {
       "kind": "rate",
-      "mean": 0.8888888888888888,
+      "mean": 0.7368421052631579,
       "sd": 0,
-      "n": 9
+      "n": 19
     },
     "speed.count_tps": {
       "kind": "scalar",
-      "mean": 241.59183896325533,
-      "sd": 0.06589594451524444,
-      "n": 1
+      "mean": 241.52431736830118,
+      "sd": 0.09548995533719294,
+      "n": 2
     },
     "speed.tps": {
       "kind": "scalar",
-      "mean": 241.62481537375936,
-      "sd": 1399.1454567792484,
-      "n": 1
+      "mean": 260.84279083627945,
+      "sd": 27.17832154044926,
+      "n": 2
     },
     "speed.ttft_ms": {
       "kind": "scalar",
-      "mean": 845.5,
-      "sd": 2985.390126504987,
-      "n": 1
+      "mean": 1035.25,
+      "sd": 268.3470234602948,
+      "n": 2
     }
   },
   "reported_models": [
