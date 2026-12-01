@@ -234,9 +234,10 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.est[tier]; !ok {
 		tier = suite.Quick
 	}
-	if req.Workers < 1 || req.Workers > 8 {
-		req.Workers = 3
+	if req.Workers < 1 {
+		req.Workers = suite.DefaultWorkers
 	}
+	req.Workers = min(req.Workers, suite.MaxWorkers)
 	var dims []string
 	for _, d := range suite.AllDims {
 		for _, want := range req.Dims {
@@ -421,12 +422,12 @@ func friendly(err error) (hint, detail string) {
 		hint = "地址找不到接口：检查 Base URL（很多接口以 /v1 结尾）和协议。"
 	case strings.Contains(low, "model") && (strings.Contains(m, "HTTP 400") || strings.Contains(m, "HTTP 422")):
 		hint = "接口不认识这个模型 ID，检查「模型 ID」是否和卖家给的一致。"
+	case strings.Contains(m, "HTTP 429"):
+		hint = "接口一直限流（已自动放慢并重试）：把「同时发起的调用」调到 1，或稍后再测。"
 	case strings.Contains(m, "HTTP 502") || strings.Contains(m, "HTTP 503") || strings.Contains(m, "HTTP 500") || strings.Contains(low, "upstream"):
 		hint = "接口的上游出错：卖家那边的渠道暂时不可用，稍后再试。"
 	case strings.Contains(m, "calls kept failing"):
 		hint = "调用接连失败，检测已停止。"
-	case strings.Contains(m, "HTTP 429"):
-		hint = "接口一直限流（已自动重试）：把「高级 → 同时发起的调用」调成 1，或稍后再测。"
 	case strings.Contains(m, "HTTP 402") || strings.Contains(low, "insufficient") || strings.Contains(low, "quota") || strings.Contains(low, "balance"):
 		hint = "账户余额或额度不足。"
 	case strings.Contains(low, "connection refused") || strings.Contains(low, "no such host") || strings.Contains(low, "timeout") ||

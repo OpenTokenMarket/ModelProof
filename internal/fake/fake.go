@@ -35,7 +35,13 @@ type Server struct {
 	Models []Model
 	// Fail makes every call fail: "error200" (200 with an error body),
 	// "quota" (402), "busy" (429), "html" (a login page).
-	Fail  string
+	Fail string
+	// MaxConc > 0 answers 429 to calls beyond that many at once, like a
+	// seller whose upstream account has a concurrency limit.
+	MaxConc  int
+	inFlight atomic.Int64
+	// Peak is the most calls that were answered at once.
+	Peak  atomic.Int64
 	n     atomic.Int64
 	Calls atomic.Int64
 }
@@ -67,6 +73,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
 		http.NotFound(w, r)
 		return
+	}
+	if s.MaxConc > 0 {
+		cur := s.inFlight.Add(1)
+		defer s.inFlight.Add(-1)
+		if cur > int64(s.MaxConc) {
+			http.Error(w, `{"error":{"code":"capacity_busy","message":"The seller's upstream account is at its concurrency limit. Retry shortly.","type":"rate_limit_exceeded"}}`, http.StatusTooManyRequests)
+			return
+		}
+		for p := s.Peak.Load(); cur > p && !s.Peak.CompareAndSwap(p, cur); p = s.Peak.Load() {
+		}
 	}
 	switch s.Fail {
 	case "error200":

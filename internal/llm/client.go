@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -97,6 +98,9 @@ type Client struct {
 	addV1 atomic.Bool
 	// Retries overrides MaxRetries when set (>0).
 	Retries int
+	// Gate, when set, caps calls at once and backs off when the endpoint
+	// says it is busy.
+	Gate *Gate
 }
 
 // New returns a client with a generous timeout (long-context calls are slow).
@@ -210,8 +214,35 @@ func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
 	var res Result
 	var err error
 	adjusted := 0
+	var busySince time.Time
 	for attempt := 0; ; attempt++ {
+		if c.Gate != nil {
+			if err := c.Gate.Acquire(ctx); err != nil {
+				return res, err
+			}
+		}
 		res, err = c.do(ctx, req)
+		if c.Gate != nil {
+			busy := isBusy(err)
+			canSlow := c.Gate.Release(busy, err == nil)
+			// Too many at once: the gate slows down, so this answer does not
+			// use up the call's retries. Once the gate is down to one call,
+			// or after BusyBudget, busy answers count as usual.
+			if busy && canSlow {
+				if busySince.IsZero() {
+					busySince = time.Now()
+				}
+				if time.Since(busySince) < BusyBudget {
+					attempt--
+					select {
+					case <-time.After(busyPause()):
+					case <-ctx.Done():
+						return res, ctx.Err()
+					}
+					continue
+				}
+			}
+		}
 		var ae *APIError
 		if errors.As(err, &ae) && adjusted < 2 {
 			// Request shape the endpoint asks for: fix and retry at once.
@@ -247,6 +278,26 @@ func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
 			return res, ctx.Err()
 		}
 	}
+}
+
+// BusyBudget is how long one call keeps waiting for a slowing gate before
+// busy answers use up its retries.
+var BusyBudget = 3 * time.Minute
+
+// busyPause spreads retries of refused calls over 0.5-1.5s so they do not
+// come back in one wave.
+func busyPause() time.Duration {
+	return 500*time.Millisecond + time.Duration(rand.Int64N(int64(time.Second)))
+}
+
+// isBusy: the endpoint is at its limit (429/529), not out of money.
+func isBusy(err error) bool {
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Status != 429 && ae.Status != 529 {
+		return false
+	}
+	low := strings.ToLower(ae.Body)
+	return !strings.Contains(low, "quota") && !strings.Contains(low, "balance") && !strings.Contains(low, "insufficient")
 }
 
 // MaxRetries is how many times a busy call is tried again.

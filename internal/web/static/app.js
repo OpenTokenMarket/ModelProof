@@ -43,9 +43,10 @@
     { id: 'speed', name: '速度', desc: '首字延迟、输出速度与波动。',
       icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' }
   ];
+  function clampWorkers(v) { v = Math.round(+v); return v >= 1 ? Math.min(v, 100) : 5; }
   var saved = store('setup') || {};
   var state = {
-    claimed: saved.claimed || '', tier: saved.tier || 'standard', proto: saved.proto || 'auto', workers: saved.workers || 3,
+    claimed: saved.claimed || '', tier: saved.tier || 'standard', proto: saved.proto || 'auto', workers: clampWorkers(saved.conc),
     dims: Array.isArray(saved.dims) && saved.dims.length ? saved.dims.slice() : DIMS.map(function (d) { return d.id; }),
     info: null, id: '', view: 'setup', last: null,
     mode: saved.mode === 'reference' ? 'reference' : 'official', refProto: saved.refProto || 'auto'
@@ -123,13 +124,28 @@
   applyMode();
   $('refEye').onclick = function () { var k = $('refKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
   seg('tier', state.tier, function (v) { state.tier = v; remember(); renderDims(); renderSummary(); });
-  seg('workers', state.workers, function (v) { state.workers = +v; remember(); renderDims(); });
+  // Calls at once: 1-100, default 5. Saved as "conc" so the old 1/3/6
+  // choice ("workers", 3 by default) does not carry over.
+  function workersHint(n) {
+    if (n <= 3) return '稳：适合限流很严的接口。';
+    if (n <= 10) return '推荐。卖家限流时会自动放慢。';
+    return '快。卖家限流时会自动放慢；同时调用多时卖家可能排队，速度项变慢不扣分。';
+  }
+  function showWorkers() {
+    $('workers').value = state.workers;
+    $('workersVal').textContent = state.workers;
+    $('workersHint').textContent = workersHint(state.workers);
+    $('workers').style.setProperty('--fill', ((state.workers - 1) / 99 * 100) + '%');
+  }
+  $('workers').oninput = function () { state.workers = clampWorkers(this.value); showWorkers(); renderDims(); };
+  $('workers').onchange = function () { remember(); };
+  showWorkers();
 
   $('eye').onclick = function () { var k = $('key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   ['base', 'model', 'key', 'refBase', 'refModel', 'refKey'].forEach(function (id) {
     $(id).addEventListener('input', function () { $(id).classList.remove('bad'); if (id === 'base') $('baseErr').classList.add('hidden'); remember(); renderSummary(); });
   });
-  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims, proto: state.proto, workers: state.workers, mode: state.mode, refBase: $('refBase').value.trim(), refModel: $('refModel').value.trim(), refProto: state.refProto }); }
+  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims, proto: state.proto, conc: state.workers, mode: state.mode, refBase: $('refBase').value.trim(), refModel: $('refModel').value.trim(), refProto: state.refProto }); }
 
   // ---- models ----
   function renderModels() {
@@ -164,7 +180,10 @@
 
   // ---- dimensions ----
   var CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>';
-  function est(dim) { var e = state.info && state.info.estimates[state.tier]; return (e && e[dim]) || { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0 }; }
+  function est(dim) { var e = state.info && state.info.estimates[state.tier]; return (e && e[dim]) || { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0, longest: 0 }; }
+  // Wall time with state.workers calls at once: no faster than the slowest
+  // single job, and extra workers beyond the calls do not help.
+  function wallTime(e) { return e.calls ? Math.max(e.seconds / Math.min(state.workers, e.calls), e.longest || 0) : 0; }
   function renderDims() {
     var box = $('dims'); box.textContent = '';
     DIMS.forEach(function (d) {
@@ -184,7 +203,7 @@
       var t = el('span', 't', d.name); if (d.tag) t.appendChild(el('span', 'tag', d.tag));
       mid.appendChild(t); mid.appendChild(el('span', 'd', d.desc));
       var e = est(d.id);
-      var c = el('span', 'c num'); c.appendChild(document.createTextNode(e.calls + ' 次 · ' + fmtTok(e.input_tokens + e.output_tokens) + ' token')); c.appendChild(el('br')); c.appendChild(document.createTextNode(fmtTime(e.seconds / state.workers)));
+      var c = el('span', 'c num'); c.appendChild(document.createTextNode(e.calls + ' 次 · ' + fmtTok(e.input_tokens + e.output_tokens) + ' token')); c.appendChild(el('br')); c.appendChild(document.createTextNode(fmtTime(wallTime(e))));
       lab.appendChild(input); lab.appendChild(check); lab.appendChild(ic); lab.appendChild(mid); lab.appendChild(c);
       box.appendChild(lab);
     });
@@ -217,17 +236,18 @@
     var mid = $('model').value.trim() || (ref ? '' : state.claimed || '');
     t.appendChild(el('span', null, h ? '待测 ' + h + (mid ? ' · ' + mid : ' · 模型 ID 未填') : '填写待测接口地址'));
     sm.appendChild(t);
-    var tot = { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0 };
-    state.dims.forEach(function (d) { var e = est(d); tot.calls += e.calls; tot.input_tokens += e.input_tokens; tot.output_tokens += e.output_tokens; tot.seconds += e.seconds; });
+    var tot = { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0, longest: 0 };
+    state.dims.forEach(function (d) { var e = est(d); tot.calls += e.calls; tot.input_tokens += e.input_tokens; tot.output_tokens += e.output_tokens; tot.seconds += e.seconds; tot.longest = Math.max(tot.longest, e.longest || 0); });
     if (ref) { tot.calls *= 2; tot.input_tokens *= 2; tot.output_tokens *= 2; tot.seconds *= 1.2; }
     $('sumDims').textContent = state.dims.length ? state.dims.length + ' / ' + DIMS.length + ' 项' : '未选';
     $('sumCalls').textContent = tot.calls ? tot.calls + ' 次' : '—';
     $('sumIn').textContent = tot.calls ? '约 ' + fmtTok(tot.input_tokens) : '—';
     $('sumOut').textContent = tot.calls ? '最多约 ' + fmtTok(tot.output_tokens) : '—';
-    $('sumTime').textContent = tot.calls ? fmtTime(tot.seconds / state.workers) : '—';
+    var wall = wallTime(tot);
+    $('sumTime').textContent = tot.calls ? fmtTime(wall) : '—';
     state.total = tot;
     $('msModel').textContent = ref ? (refModel ? '对照 ' + refModel : '填写对照接口') : md ? md.display : '未选择模型';
-    $('msInfo').textContent = tot.calls ? tot.calls + ' 次调用 · ' + fmtTime(tot.seconds / state.workers) : '未选测试项';
+    $('msInfo').textContent = tot.calls ? tot.calls + ' 次调用 · ' + fmtTime(wall) : '未选测试项';
   }
 
   // ---- start ----

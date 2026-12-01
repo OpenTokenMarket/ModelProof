@@ -144,7 +144,7 @@ func run(args []string) error {
 	tier := fs.String("tier", "quick", "quick, standard or deep")
 	proto := fs.String("protocol", "", "openai or anthropic (default: detect)")
 	keyFile := fs.String("key-file", "", "file holding the API key")
-	workers := fs.Int("workers", 2, "calls at once")
+	workers := fs.Int("workers", suite.DefaultWorkers, "calls at once (1-100)")
 	seed := fs.Uint64("seed", 0, "seed for the generated questions (0: random)")
 	out := fs.String("o", "", "write the HTML report here")
 	jsonOut := fs.String("json", "", "write the raw run (for baselines) here")

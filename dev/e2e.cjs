@@ -1,6 +1,6 @@
 // End-to-end check of the UI in headless Chromium against the fake backends.
 //   node dev/e2e.cjs <app-url-with-token> <screenshot-dir>
-// Fake endpoints: http://127.0.0.1:7812/{honest,cheap,mixed,error200,quota,html,busy}/v1, key test-key.
+// Fake endpoints: http://127.0.0.1:7812/{honest,cheap,mixed,limited,error200,quota,html,busy}/v1, key test-key.
 const path = require('path');
 const { chromium } = require(process.env.PW || 'playwright');
 
@@ -20,6 +20,8 @@ async function fill(page, o) {
     if (o.ref) { set('refBase', o.ref); set('refModel', 'claude-opus-5-5'); set('refKey', 'test-key'); }
     else document.querySelector('.model[data-id="' + (o.claim || 'claude-opus-5.5') + '"]').click();
     document.querySelector('#tier button[data-v=' + (o.tier || 'quick') + ']').click();
+    const wk = document.getElementById('workers'); wk.value = o.workers || 5;
+    wk.dispatchEvent(new Event('input')); wk.dispatchEvent(new Event('change'));
     // test items
     const want = o.dims || ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
     const ids = ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
@@ -57,12 +59,35 @@ async function run(page, o, name) {
   await page.waitForSelector('.model');
   if (shots) await page.screenshot({ path: path.join(shots, 'setup-light.png'), fullPage: true });
 
+  // calls at once: slider 1-100, default 5, time follows it, choice is kept
+  const slide = async (v) => page.evaluate((v) => {
+    const wk = document.getElementById('workers'); wk.value = v;
+    wk.dispatchEvent(new Event('input')); wk.dispatchEvent(new Event('change'));
+    return { time: document.getElementById('sumTime').textContent, shown: document.getElementById('workersVal').textContent, hint: document.getElementById('workersHint').textContent };
+  }, v);
+  await page.evaluate(() => document.querySelector('.model[data-id="claude-opus-5.5"]').click());
+  const w0 = await page.evaluate(() => ({ v: document.getElementById('workers').value, min: document.getElementById('workers').min, max: document.getElementById('workers').max }));
+  check('concurrency slider 1-100, default 5', w0.v === '5' && w0.min === '1' && w0.max === '100', JSON.stringify(w0));
+  const at1 = await slide(1), at5 = await slide(5), at50 = await slide(50), at100 = await slide(100);
+  const secs = (t) => { const m = /(\d+) 分钟/.exec(t), s = /(\d+) 秒/.exec(t); return (m ? +m[1] * 60 : 0) + (s ? +s[1] : 0); };
+  check('time estimate follows the slider', secs(at1.time) > secs(at5.time) && secs(at5.time) > secs(at50.time) && secs(at50.time) >= secs(at100.time) && at100.shown === '100',
+    [at1, at5, at50, at100].map((x) => x.shown + ':' + x.time).join(' '));
+  if (shots) {
+    await slide(30);
+    await page.locator('.conc').screenshot({ path: path.join(shots, 'concurrency.png') });
+  }
+  await page.reload(); await page.waitForSelector('.model');
+  check('slider value kept after reload', await page.evaluate(() => document.getElementById('workers').value) === '30');
+
   let r = await run(page, { base: F + '/honest/v1' }, 'honest');
   check('honest → 一致', r.result && r.verdict.includes('一致') && !r.verdict.includes('不一致'), r.verdict + ' | ' + r.conclusion);
   r = await run(page, { base: F + '/cheap/v1' }, 'cheap');
   check('cheap → 不一致', r.verdict.includes('不一致'), r.verdict + ' | ' + r.conclusion);
   r = await run(page, { base: F + '/mixed/v1' }, 'mixed');
   check('mixed → 混合路由', r.verdict.includes('混合'), r.verdict);
+  r = await run(page, { base: F + '/limited/v1', workers: 40 }, 'limited');
+  check('seller limited to 4 at once, 40 chosen → finishes, 一致, says it slowed down', r.result && r.verdict.includes('一致') && !r.verdict.includes('不一致') && r.text.includes('自动降到'),
+    r.verdict + ' (' + r.secs.toFixed(1) + 's) ' + (r.text.match(/接口限流[^\n]*/) || [''])[0]);
   r = await run(page, { base: F + '/honest/v1', dims: ['safety'] }, 'partial');
   check('safety only → 部分', r.verdict.includes('部分'), r.verdict + ' | ' + r.conclusion);
   r = await run(page, { base: F + '/cheap/v1', ref: F + '/honest/v1' }, 'ref-cheap');
@@ -87,7 +112,7 @@ async function run(page, o, name) {
   await page.click('#navHist');
   await page.waitForSelector('.hist-row');
   const rows = await page.$$eval('.hist-row', (r) => r.length);
-  check('history lists the 7 finished runs (failures are not saved)', rows === 7, rows + ' rows');
+  check('history lists the 8 finished runs (failures are not saved)', rows === 8, rows + ' rows');
   await page.click('.hist-row');
   await page.waitForFunction(() => !document.getElementById('vResult').classList.contains('hidden'));
   await page.goBack();

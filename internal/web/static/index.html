@@ -122,18 +122,15 @@
           </div>
           <div class="dims" id="dims"></div>
           <div class="warn-box hidden" id="fpWarn">没选「指纹」，结论只能参考。</div>
-          <details class="adv">
-            <summary>高级</summary>
-            <div class="inner">
-              <label for="workers">同时发起的调用</label>
-              <div class="seg" id="workers" role="group" aria-label="并发">
-                <button type="button" data-v="1" aria-pressed="false">1</button>
-                <button type="button" data-v="3" aria-pressed="true">3</button>
-                <button type="button" data-v="6" aria-pressed="false">6</button>
+          <div class="conc">
+              <div class="conc-head">
+                <label for="workers">同时发起的调用</label>
+                <output id="workersVal" for="workers" class="num">5</output>
               </div>
-              <span>接口限流严格时选 1。</span>
-            </div>
-          </details>
+              <input type="range" id="workers" min="1" max="100" step="1" value="5" aria-describedby="workersHint">
+              <div class="conc-scale num" aria-hidden="true"><span>1</span><span>100</span></div>
+              <span id="workersHint" class="conc-hint"></span>
+          </div>
         </section>
       </div>
 

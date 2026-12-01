@@ -3,6 +3,7 @@ package report_test
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"modelproof/internal/baseline"
@@ -70,5 +71,41 @@ func TestVerdicts(t *testing.T) {
 	rep = report.Build(runAgainst(t, suite.Quick, 8, honest), "chatgpt-6.2-sol", bls)
 	if rep.Verdict != report.NoBaseline || rep.Overall != -1 {
 		t.Errorf("no baseline: %s %v", rep.Verdict, rep.Overall)
+	}
+}
+
+// A seller that answers 429 beyond 4 calls at once: with 40 workers the run
+// backs off instead of failing, stays honest, and says it was limited.
+func TestConcurrencyLimitedSeller(t *testing.T) {
+	limited := &fake.Server{Models: []fake.Model{honest}, MaxConc: 4}
+	srv := httptest.NewServer(limited)
+	defer srv.Close()
+	ep := llm.Endpoint{BaseURL: srv.URL + "/v1", Key: "test-key", Model: "claude-opus-5.5", Protocol: llm.OpenAI}
+	run, err := (&suite.Runner{Client: llm.New(ep), Tier: suite.Quick, Seed: 7, Workers: 40}).Run(context.Background())
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if run.Workers != 40 || run.BusyLowest >= 40 || run.BusyLowest < 1 {
+		t.Fatalf("workers %d busy_lowest %d", run.Workers, run.BusyLowest)
+	}
+	if len(run.Errors) > 0 {
+		t.Fatalf("calls failed: %v", run.Errors[0])
+	}
+	if p := limited.Peak.Load(); p > 4 {
+		t.Fatalf("served %d at once, limit 4", p)
+	}
+	b1 := runAgainst(t, suite.Quick, 1, honest)
+	b2 := runAgainst(t, suite.Quick, 2, honest)
+	opus, _ := baseline.Aggregate("claude-opus-5.5", "test", []*suite.Run{b1, b2})
+	rep := report.Build(run, "claude-opus-5.5", map[string]*baseline.Baseline{opus.Model: opus})
+	if rep.Verdict != report.Match {
+		t.Errorf("verdict %s, want match", rep.Verdict)
+	}
+	saw := false
+	for _, f := range rep.Findings {
+		saw = saw || f.Level == "info" && strings.Contains(f.Text, "自动降到")
+	}
+	if !saw {
+		t.Error("report does not say the seller limited calls")
 	}
 }

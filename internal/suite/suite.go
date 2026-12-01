@@ -74,6 +74,12 @@ type Run struct {
 	// ReportedModels counts the model names the endpoint put in its answers.
 	ReportedModels map[string]int `json:"reported_models"`
 	Errors         []string       `json:"errors,omitempty"`
+	// Workers is how many calls ran at once (0 in runs made before it was
+	// recorded). Many at once can queue at the seller and slow answers down.
+	Workers int `json:"workers,omitempty"`
+	// BusyLowest is how far calls at once fell when the endpoint said it was
+	// busy (equal to Workers when it never did).
+	BusyLowest int `json:"busy_lowest,omitempty"`
 }
 
 // Event is progress for the UI.
@@ -90,11 +96,19 @@ type Runner struct {
 	Tier     Tier
 	Seed     uint64
 	Progress func(Event)
-	// Workers is how many calls run at once (default 2: gentle on limits).
+	// Workers is how many calls run at once (DefaultWorkers when 0, at most
+	// MaxWorkers).
 	Workers int
 	// Dims are the dimensions to test (empty: all).
 	Dims []string
 }
+
+// DefaultWorkers is how many calls run at once unless told otherwise;
+// MaxWorkers caps it. Baselines were measured with 3.
+const (
+	DefaultWorkers = 5
+	MaxWorkers     = 100
+)
 
 // AllDims lists the dimensions in report order.
 var AllDims = []string{DimFingerprint, DimIntelligence, DimSafety, DimIntegrity, DimSpeed}
@@ -275,6 +289,9 @@ type Estimate struct {
 	OutputTokens int `json:"output_tokens"`
 	// Seconds is the expected time with one call at a time.
 	Seconds float64 `json:"seconds"`
+	// Longest is the slowest single job: a run takes at least this long
+	// however many calls go at once.
+	Longest float64 `json:"longest"`
 }
 
 func (e *Estimate) add(j job) {
@@ -282,11 +299,12 @@ func (e *Estimate) add(j job) {
 	e.Calls += calls
 	e.InputTokens += j.in
 	e.OutputTokens += j.out
-	if j.secs > 0 {
-		e.Seconds += j.secs
-	} else {
-		e.Seconds += 2 * float64(calls)
+	secs := j.secs
+	if secs <= 0 {
+		secs = 2 * float64(calls)
 	}
+	e.Seconds += secs
+	e.Longest = max(e.Longest, secs)
 }
 
 func (r *Runner) selected() map[string]bool {
@@ -373,10 +391,15 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 	for _, j := range jobs {
 		totalCalls += max(j.calls, 1)
 	}
-	workers := r.Workers
+	workers := min(r.Workers, MaxWorkers)
 	if workers <= 0 {
-		workers = 2
+		workers = DefaultWorkers
 	}
+	run.Workers = workers
+	if r.Client.Gate == nil {
+		r.Client.Gate = llm.NewGate(workers)
+	}
+	defer func() { run.BusyLowest = r.Client.Gate.Lowest() }()
 	var (
 		wg   sync.WaitGroup
 		mu   sync.Mutex

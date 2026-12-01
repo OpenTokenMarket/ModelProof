@@ -6,6 +6,7 @@ package report
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -244,8 +245,7 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 		z = (m.Value - b.Mean) / sd
 		s = clamp(1 - (math.Abs(z)-1.5)/2.5)
 		// Slower than official is bad service, not proof of another model.
-		slower := key == "speed.ttft_ms" && z > 0 || (key == "speed.tps" || key == "speed.count_tps") && z < 0
-		if slower {
+		if slowerThanOfficial(key, z) {
 			s = math.Max(s, 0.5)
 		}
 		return s, z, true
@@ -253,6 +253,16 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 }
 
 func clamp(x float64) float64 { return math.Max(0, math.Min(1, x)) }
+
+// busyWorkers: with more calls than this at once, the seller may queue them
+// (baselines were measured with 3), so slower answers say nothing about it.
+const busyWorkers = 10
+
+func busy(run *suite.Run) bool { return run.Workers > busyWorkers }
+
+func slowerThanOfficial(key string, z float64) bool {
+	return key == "speed.ttft_ms" && z > 0 || (key == "speed.tps" || key == "speed.count_tps") && z < 0
+}
 
 // compare scores a run against one baseline: per-dimension scores (0..1,
 // -1 none) and the overall score.
@@ -266,9 +276,12 @@ func compare(run *suite.Run, bl *baseline.Baseline) (map[string]float64, float64
 			continue
 		}
 		mw := metricWeight(k)
-		s, _, ok := score(k, m, b)
+		s, z, ok := score(k, m, b)
 		if !ok {
 			continue
+		}
+		if busy(run) && slowerThanOfficial(k, z) {
+			s = 1 // our own load, not the seller's
 		}
 		per[k] = s
 		if mw == 0 {
@@ -589,10 +602,16 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			switch {
 			case ratio > 2.2:
 				r.add("warn", "输出速度 %.0f tok/s，是官方的 %.1f 倍：快得不像所称模型（小模型更快）。", tps.Value, ratio)
-			case ratio < 0.4:
+			case ratio < 0.4 && !busy(run):
 				r.add("info", "输出速度 %.0f tok/s，只有官方的 %.0f%%：服务慢，但单凭速度不能断定换了模型。", tps.Value, ratio*100)
 			}
 		}
+	}
+	if run.BusyLowest > 0 && run.BusyLowest < run.Workers {
+		r.add("info", "接口限流：同时发起的调用从 %d 个自动降到最少 %d 个，检测照常完成。", run.Workers, run.BusyLowest)
+	}
+	if busy(run) && slices.Contains(run.Dims, suite.DimSpeed) {
+		r.add("info", "本次同时发起 %d 个调用（官方基线测时 3 个），卖家那边可能排队：速度偏慢不扣分，只看是否快得反常。", run.Workers)
 	}
 	if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed && !r.Reference {
 		top := r.Similar[0]

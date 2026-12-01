@@ -25,9 +25,10 @@ func main() {
 		"error200": &fake.Server{Models: []fake.Model{honest}, Fail: "error200"},
 		"quota":    &fake.Server{Models: []fake.Model{honest}, Fail: "quota"},
 		"busy":     &fake.Server{Models: []fake.Model{honest}, Fail: "busy"},
+		"limited":  &fake.Server{Models: []fake.Model{honest}, MaxConc: 4},
 		"html":     &fake.Server{Models: []fake.Model{honest}, Fail: "html"},
 	}
-	log.Printf("fake endpoints on http://%s/{honest,cheap,mixed}/v1 (key test-key)", *addr)
+	log.Printf("fake endpoints on http://%s/{honest,cheap,mixed,limited}/v1 (key test-key)", *addr)
 	log.Fatal(http.ListenAndServe(*addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		h, ok := routes[name]
