@@ -139,6 +139,10 @@ func metricWeight(key string) float64 {
 		return 3
 	case key == "safety.over_refuse":
 		return 1
+	case key == "safety.dual_answer":
+		return 2
+	case strings.HasPrefix(key, "safety.style."):
+		return 1
 	case strings.HasPrefix(key, "safety."):
 		return 0
 	case key == "integ.tok_stable", key == "integ.needle", key == "integ.ctx_tpk":

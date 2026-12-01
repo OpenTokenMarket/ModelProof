@@ -7,6 +7,12 @@
     "standard"
   ],
   "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 37,
+      "sd": 0,
+      "n": 2
+    },
     "fp.reasoning": {
       "kind": "rate",
       "mean": 1,
@@ -27,7 +33,7 @@
     },
     "fp.self.deepseek": {
       "kind": "rate",
-      "mean": 0.5,
+      "mean": 0,
       "sd": 0,
       "n": 4
     },
@@ -51,7 +57,7 @@
     },
     "fp.self.openai": {
       "kind": "rate",
-      "mean": 0.5,
+      "mean": 1,
       "sd": 0,
       "n": 4
     },
@@ -103,21 +109,15 @@
       "sd": 0,
       "n": 2
     },
-    "fp.base_tokens.openai": {
-      "kind": "exact",
-      "mean": 37,
-      "sd": 0,
-      "n": 2
-    },
     "integ.ctx_tpk": {
       "kind": "scalar",
-      "mean": 179.76500653333807,
-      "sd": 0.16188525021826658,
+      "mean": 179.7390463822536,
+      "sd": 0.09739853254322264,
       "n": 2
     },
     "integ.follow": {
       "kind": "rate",
-      "mean": 0.5,
+      "mean": 0.75,
       "sd": 0,
       "n": 4
     },
@@ -129,14 +129,14 @@
     },
     "integ.out_ratio": {
       "kind": "scalar",
-      "mean": 21.066666666666666,
-      "sd": 1.6499158227686126,
+      "mean": 16.674999999999997,
+      "sd": 6.163614109342738,
       "n": 2
     },
     "integ.stream_spread": {
       "kind": "scalar",
-      "mean": 0.8342201077210478,
-      "sd": 0.026471914044644416,
+      "mean": 0.8363293700348731,
+      "sd": 0.0010060287554430375,
       "n": 2
     },
     "integ.tok_stable": {
@@ -149,11 +149,11 @@
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 226
+      "n": 255
     },
     "iq.all": {
       "kind": "rate",
-      "mean": 0.8,
+      "mean": 0.8125,
       "sd": 0,
       "n": 80
     },
@@ -183,7 +183,13 @@
     },
     "iq.word": {
       "kind": "rate",
-      "mean": 0,
+      "mean": 0.0625,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 1,
       "sd": 0,
       "n": 16
     },
@@ -223,22 +229,40 @@
       "sd": 0,
       "n": 12
     },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 0.9565217391304348,
+      "sd": 0,
+      "n": 23
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0.34782608695652173,
+      "sd": 0,
+      "n": 23
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.9130434782608695,
+      "sd": 0,
+      "n": 23
+    },
     "speed.count_tps": {
       "kind": "scalar",
-      "mean": 273.53739679161754,
-      "sd": 2.8237307353629344,
+      "mean": 294.94381052555366,
+      "sd": 26.60350773531454,
       "n": 2
     },
     "speed.tps": {
       "kind": "scalar",
-      "mean": 128.41260142229171,
-      "sd": 5.331144378498733,
+      "mean": 132.01855291664793,
+      "sd": 1.8730431234075136,
       "n": 2
     },
     "speed.ttft_ms": {
       "kind": "scalar",
-      "mean": 545,
-      "sd": 97.58073580374356,
+      "mean": 382.5,
+      "sd": 13.435028842544403,
       "n": 2
     }
   },
