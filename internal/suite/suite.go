@@ -332,6 +332,9 @@ func finish(c *collector) {
 		case "speed.ttft_ms":
 			v = median(vs)
 			unit = "ms"
+		case "fp.think_tokens":
+			v = median(vs)
+			unit = "tokens"
 		case "speed.tps", "speed.count_tps":
 			v = median(vs)
 			unit = "tok/s"

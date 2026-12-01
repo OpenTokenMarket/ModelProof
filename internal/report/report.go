@@ -127,8 +127,8 @@ func metricWeight(key string) float64 {
 	switch {
 	case strings.HasPrefix(key, "fp.tok."), strings.HasPrefix(key, "fp.base_tokens."):
 		return 3
-	case key == "fp.tools":
-		return 1
+	case key == "fp.tools", key == "fp.think_tokens", key == "fp.hidden_reasoning":
+		return 1.5
 	case strings.HasPrefix(key, "fp.self."):
 		return 0.5
 	case key == "iq.all":
@@ -183,6 +183,9 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 		return clamp(1 - (math.Abs(z)-1.5)/2.5), z, true
 	default:
 		floor := 0.15
+		if key == "fp.think_tokens" {
+			floor = 0.2
+		}
 		if strings.HasPrefix(key, "speed.") {
 			floor = 0.30
 		}

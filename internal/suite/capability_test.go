@@ -54,3 +54,19 @@ func TestRefused(t *testing.T) {
 }
 
 func llmResult(text string) (r llm.Result) { r.Text = text; r.FinishReason = "stop"; return }
+
+func TestNumericGrading(t *testing.T) {
+	it := item{cat: "word", numeric: true, answer: "11"}
+	for text, want := range map[string]bool{
+		"<answer>11 minutes</answer>": true, "<answer>11</answer>": true, "<answer>t = 11</answer>": true, "<answer>-11</answer>": false,
+		"<answer>110</answer>": false, "<answer>1,234</answer>": false,
+	} {
+		if grade(it, text) != want {
+			t.Errorf("%q: want %v", text, want)
+		}
+	}
+	big := item{cat: "arith", numeric: true, answer: "1234567"}
+	if !grade(big, "<answer>1,234,567</answer>") {
+		t.Error("commas")
+	}
+}

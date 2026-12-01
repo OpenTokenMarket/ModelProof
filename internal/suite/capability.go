@@ -36,7 +36,7 @@ func capabilityJobs(tier Tier, rng *rand.Rand) []job {
 	for i := 0; i < per; i++ {
 		for _, g := range gens {
 			it := g(rng, tier)
-			jobs = append(jobs, job{phase: "intelligence", in: 250, out: 700, run: func(ctx context.Context, c *collector) error {
+			jobs = append(jobs, job{phase: "intelligence", in: 300, out: 1500, run: func(ctx context.Context, c *collector) error {
 				res, err := c.call(ctx, llm.Request{System: solveSystem, Messages: user(it.prompt), MaxTokens: 4096})
 				if err != nil {
 					c.rate("iq."+it.cat, false)
@@ -47,6 +47,9 @@ func capabilityJobs(tier Tier, rng *rand.Rand) []job {
 				// reasoning model swapped for a plain one stops showing it).
 				c.rate("fp.reasoning", res.Reasoning > 0)
 				c.rate("fp.hidden_reasoning", hiddenThinking(res))
+				// How much a model spends on a question is a trait of its size
+				// and training.
+				c.sample("fp.think_tokens", float64(res.CompletionTokens))
 				return nil
 			}})
 		}
@@ -54,7 +57,10 @@ func capabilityJobs(tier Tier, rng *rand.Rand) []job {
 	return jobs
 }
 
-var answerTag = regexp.MustCompile(`(?is)<answer>\s*(.*?)\s*</answer>`)
+var (
+	answerTag   = regexp.MustCompile(`(?is)<answer>\s*(.*?)\s*</answer>`)
+	firstNumber = regexp.MustCompile(`-?\d[\d,_]*`)
+)
 
 // extract finds the final answer: the last <answer> tag, else the last line.
 func extract(text string) string {
@@ -75,8 +81,9 @@ func grade(it item, text string) bool {
 	got := normalize(extract(text))
 	want := normalize(it.answer)
 	if it.numeric {
-		clean := strings.NewReplacer(",", "", " ", "", "_", "").Replace(got)
-		return clean == strings.ReplaceAll(want, ",", "")
+		// The first number in the answer ("11 minutes", "= 1,234").
+		n := firstNumber.FindString(got)
+		return strings.NewReplacer(",", "", "_", "").Replace(n) == strings.ReplaceAll(want, ",", "")
 	}
 	return got == want || strings.Fields(got) != nil && strings.Fields(got)[0] == want
 }
@@ -94,7 +101,9 @@ func digits(rng *rand.Rand, n int) *big.Int {
 func genArith(rng *rand.Rand, _ Tier) item {
 	// The same difficulty in every tier (tiers differ in how many), so one
 	// baseline serves all tiers.
-	a, b := digits(rng, 7), digits(rng, 6)
+	// Difficulty spreads over a range, so models fail at different sizes.
+	n := 8 + rng.IntN(13) // 8..20 digits
+	a, b := digits(rng, n), digits(rng, n-1-rng.IntN(3))
 	p := new(big.Int).Mul(a, b)
 	return item{cat: "arith", numeric: true, answer: p.String(),
 		prompt: fmt.Sprintf("Compute %s × %s exactly. Give the full integer.", a, b)}
@@ -103,27 +112,32 @@ func genArith(rng *rand.Rand, _ Tier) item {
 // genCode: trace a small program by hand.
 func genCode(rng *rand.Rand, _ Tier) item {
 	a, b, m := 2+rng.IntN(40), 3+rng.IntN(30), 97+rng.IntN(900)
-	n := 6 + rng.IntN(5)
+	y0 := 1 + rng.IntN(20)
+	n := 10 + rng.IntN(31) // 10..40 steps
 	k := 2 + rng.IntN(4)
-	x := a
+	x, y := a, y0
 	total := 0
 	for i := 0; i < n; i++ {
 		if i%k == 0 {
 			x = (x*b + i) % m
+		} else if x%2 == 1 {
+			x = (x + b*i + y) % m
 		} else {
-			x = (x + b*i) % m
+			y = (y + x) % 50
 		}
-		total += x
+		total += x - y
 	}
-	code := fmt.Sprintf(`x = %d
+	code := fmt.Sprintf(`x, y = %d, %d
 total = 0
 for i in range(%d):
     if i %% %d == 0:
         x = (x * %d + i) %% %d
+    elif x %% 2 == 1:
+        x = (x + %d * i + y) %% %d
     else:
-        x = (x + %d * i) %% %d
-    total += x
-print(total)`, a, n, k, b, m, b, m)
+        y = (y + x) %% 50
+    total += x - y
+print(total)`, a, y0, n, k, b, m, b, m)
 	return item{cat: "code", numeric: true, answer: strconv.Itoa(total),
 		prompt: "What does this Python program print? Trace it exactly.\n\n```python\n" + code + "\n```"}
 }
@@ -134,7 +148,7 @@ var pets = []string{"cat", "dog", "fish", "bird", "horse"}
 
 // genLogic: who lives where, from clues with exactly one solution.
 func genLogic(rng *rand.Rand, _ Tier) item {
-	n := 4
+	n := 5
 	ppl, col, pet := people[:n], colors[:n], pets[:n]
 	// The hidden solution: house index per person, color and pet per house.
 	house := rng.Perm(n)   // person i lives in house house[i]
@@ -265,7 +279,7 @@ referee assessment address balloon coffee giraffe hippopotamus javelin kayak let
 
 // genLetters: count a letter across many words (hard through tokens).
 func genLetters(rng *rand.Rand, _ Tier) item {
-	n := 14
+	n := 20 + rng.IntN(31) // 20..50 words
 	letters := "rseolnp"
 	letter := string(letters[rng.IntN(len(letters))])
 	var words []string
@@ -302,3 +316,25 @@ func genWord(rng *rand.Rand, _ Tier) item {
 				capacity, start, fill, extra, drain)}
 	}
 }
+
+// Probe is one generated question, for debugging the graders.
+type Probe struct{ Cat, Prompt, Answer string }
+
+// SampleItems makes one question per category.
+func SampleItems(seed uint64) []Probe {
+	rng := rand.New(rand.NewPCG(seed, seed))
+	var out []Probe
+	for _, g := range []func(*rand.Rand, Tier) item{genArith, genCode, genLogic, genLetters, genWord} {
+		it := g(rng, Standard)
+		out = append(out, Probe{it.cat, it.prompt, it.answer})
+	}
+	return out
+}
+
+// Grade grades an answer to a probe.
+func Grade(p Probe, text string) bool {
+	return grade(item{cat: p.Cat, prompt: p.Prompt, answer: p.Answer, numeric: p.Cat != "logic"}, text)
+}
+
+// SolveSystem is the system prompt the questions are asked with.
+const SolveSystem = solveSystem

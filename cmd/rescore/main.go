@@ -39,11 +39,23 @@ func main() {
 		}
 		rep := report.Build(run, os.Args[1], bls)
 		fmt.Printf("%s: %s %v\n", f, rep.VerdictText, rep.Overall)
-		for _, d := range rep.Dims {
-			fmt.Printf("   %s %v\n", d.Label, d.Score)
+		if os.Getenv("BRIEF") == "" {
+			for _, d := range rep.Dims {
+				fmt.Printf("   %s %v\n", d.Label, d.Score)
+			}
 		}
-		for _, x := range rep.Findings {
-			fmt.Printf("   %s %s\n", x.Level, x.Text)
+		if os.Getenv("BRIEF") == "" {
+			for _, x := range rep.Findings {
+				fmt.Printf("   %s %s\n", x.Level, x.Text)
+			}
 		}
+		fmt.Print("   most similar:")
+		for i, s := range rep.Similar {
+			if i == 3 {
+				break
+			}
+			fmt.Printf(" %s %.0f", s.Model, s.Score)
+		}
+		fmt.Println()
 	}
 }
