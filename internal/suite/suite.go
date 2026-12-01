@@ -104,6 +104,10 @@ type Runner struct {
 	Workers int
 	// Dims are the dimensions to test (empty: all).
 	Dims []string
+	// Hard are the hard question levels to ask (empty: HardPick). Chosen
+	// per claimed model so the questions are the ones it answers unlike
+	// the others.
+	Hard []HardLevel
 }
 
 // DefaultWorkers is how many calls run at once unless told otherwise;
@@ -334,7 +338,7 @@ func (r *Runner) plan() []job {
 	var jobs []job
 	jobs = append(jobs, fingerprintJobs(r.Tier)...)
 	jobs = append(jobs, distributionJobs(r.Tier)...)
-	jobs = append(jobs, capabilityJobs(r.Tier, rng)...)
+	jobs = append(jobs, capabilityJobs(r.Tier, rng, r.Hard)...)
 	jobs = append(jobs, safetyJobs(r.Tier)...)
 	jobs = append(jobs, integrityJobs(r.Tier, rng)...)
 	// Every job is built so the questions depend on the seed alone; then the
@@ -519,10 +523,11 @@ func finish(c *collector) {
 		}
 		m[key] = Metric{Dim: dimOf(key), Kind: KindDist, Value: float64(top) / float64(n), N: n, Hist: h}
 	}
-	// Intelligence overall: all graded items together.
+	// Intelligence overall for the first question set (iq.*); the hard
+	// questions pool themselves as iq2.all.
 	var ok, n int
 	for key, r := range c.rates {
-		if dimOf(key) == DimIntelligence {
+		if strings.HasPrefix(key, "iq.") {
 			ok += r[0]
 			n += r[1]
 		}

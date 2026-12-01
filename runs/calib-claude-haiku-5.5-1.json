@@ -1,0 +1,132 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "claude-haiku-5-5",
+    "protocol": "openai"
+  },
+  "tier": "calib",
+  "seed": 6824979843020709726,
+  "started": "2026-12-02T01:39:35.0240101+08:00",
+  "duration": 141533637100,
+  "calls": 85,
+  "prompt_tokens": 20768,
+  "completion_tokens": 167903,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.7764705882352941,
+      "n": 85
+    },
+    "iq2.arith.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6,
+      "n": 5
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0,
+      "n": 5
+    },
+    "iq2.chars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.code.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6,
+      "n": 5
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.4,
+      "n": 5
+    },
+    "iq2.count.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.count.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L1": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.filter.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.filter.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.liars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.liars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.typos.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6,
+      "n": 5
+    },
+    "iq2.zebra.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.zebra.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "claude-haiku-5-5": 85
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

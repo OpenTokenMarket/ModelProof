@@ -3,8 +3,7 @@
 # fake "honest" and "cheap" backends, then serves the UI on 127.0.0.1:7801.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$PATH:$HOME/.local/sdk/go/bin:/home/robin89/.local/sdk/go/bin"
-export HOME="${HOME:-/home/robin89}" GOCACHE="${GOCACHE:-/home/robin89/.cache/go-build}"
+export PATH="$PATH:${GOROOT:+$GOROOT/bin}"
 go build -o bin/mp-demo ./cmd/modelproof
 go build -o bin/fakeserver ./cmd/fakeserver
 bin/fakeserver -addr 127.0.0.1:7812 &

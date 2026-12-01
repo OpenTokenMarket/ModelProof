@@ -1,0 +1,60 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "gpt-6.2-sol",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 2417833143331123560,
+  "started": "2026-12-02T02:12:05.4135727+08:00",
+  "duration": 65043744700,
+  "calls": 15,
+  "prompt_tokens": 7072,
+  "completion_tokens": 9559,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.9333333333333333,
+      "n": 15
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "iq2.filter.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "gpt-6.2-sol": 15
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

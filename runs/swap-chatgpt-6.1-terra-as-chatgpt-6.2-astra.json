@@ -1,0 +1,60 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "gpt-6.1-terra",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 4248609286410306929,
+  "started": "2026-12-02T02:13:10.4720106+08:00",
+  "duration": 46321254700,
+  "calls": 15,
+  "prompt_tokens": 7099,
+  "completion_tokens": 7318,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8666666666666667,
+      "n": 15
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.filter.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "gpt-6.1-terra": 15
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

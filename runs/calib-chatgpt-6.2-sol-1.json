@@ -1,0 +1,132 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "gpt-6.2-sol",
+    "protocol": "openai"
+  },
+  "tier": "calib",
+  "seed": 12804212200764281406,
+  "started": "2026-12-02T01:47:56.5338697+08:00",
+  "duration": 183993296700,
+  "calls": 85,
+  "prompt_tokens": 39434,
+  "completion_tokens": 32995,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.9647058823529412,
+      "n": 85
+    },
+    "iq2.arith.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.chars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.code.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.count.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.count.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.filter.L1": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.liars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.liars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.typos.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.zebra.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.zebra.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "gpt-6.2-sol": 85
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

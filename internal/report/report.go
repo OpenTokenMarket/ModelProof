@@ -4,7 +4,6 @@
 package report
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -56,15 +55,20 @@ type Report struct {
 	ID          string `json:"id,omitempty"`
 	Claimed     string `json:"claimed"`
 	ClaimedName string `json:"claimed_name"`
-	Verdict     string `json:"verdict"`
-	VerdictText string `json:"verdict_text"`
+	// ClaimedNameEn differs only for a reference endpoint.
+	ClaimedNameEn string `json:"claimed_name_en,omitempty"`
+	Verdict       string `json:"verdict"`
+	VerdictText   string `json:"verdict_text"`
 	// Conclusion says the verdict in one plain sentence.
-	Conclusion string    `json:"conclusion"`
-	Overall    float64   `json:"overall"` // 0..100, -1 without a baseline
-	Dims       []Dim     `json:"dims"`
-	Findings   []Finding `json:"findings"`
-	Rows       []Row     `json:"rows"`
-	Similar    []Similar `json:"similar,omitempty"`
+	Conclusion string `json:"conclusion"`
+	// English of the texts above (and in Dims, Findings, Rows).
+	VerdictTextEn string    `json:"verdict_text_en,omitempty"`
+	ConclusionEn  string    `json:"conclusion_en,omitempty"`
+	Overall       float64   `json:"overall"` // 0..100, -1 without a baseline
+	Dims          []Dim     `json:"dims"`
+	Findings      []Finding `json:"findings"`
+	Rows          []Row     `json:"rows"`
+	Similar       []Similar `json:"similar,omitempty"`
 	// Likely is which official model most likely produced the run.
 	Likely []Candidate `json:"likely,omitempty"`
 	// Reference: compared with an endpoint the user gave, not a stored
@@ -84,11 +88,13 @@ type Report struct {
 
 // Dim is one dimension's score.
 type Dim struct {
-	Key   string  `json:"key"`
-	Label string  `json:"label"`
-	Score float64 `json:"score"` // 0..100, -1 when nothing was compared
+	Key     string  `json:"key"`
+	Label   string  `json:"label"`
+	LabelEn string  `json:"label_en,omitempty"`
+	Score   float64 `json:"score"` // 0..100, -1 when nothing was compared
 	// Value is the dimension's own headline number (intelligence: % correct).
-	Value string `json:"value,omitempty"`
+	Value   string `json:"value,omitempty"`
+	ValueEn string `json:"value_en,omitempty"`
 	// Tested is false when the user left the dimension out.
 	Tested bool `json:"tested"`
 	// Few: too few samples for the score to mean much.
@@ -99,17 +105,20 @@ type Dim struct {
 type Finding struct {
 	Level string `json:"level"` // bad, warn, good, info
 	Text  string `json:"text"`
+	En    string `json:"en,omitempty"`
 }
 
 // Row is one metric with its baseline.
 type Row struct {
-	Key   string  `json:"key"`
-	Label string  `json:"label"`
-	Dim   string  `json:"dim"`
-	Value string  `json:"value"`
-	Base  string  `json:"base,omitempty"`
-	Score float64 `json:"score"` // 0..100, -1 not compared
-	Note  string  `json:"note,omitempty"`
+	Key     string  `json:"key"`
+	Label   string  `json:"label"`
+	LabelEn string  `json:"label_en,omitempty"`
+	Dim     string  `json:"dim"`
+	Value   string  `json:"value"`
+	Base    string  `json:"base,omitempty"`
+	Score   float64 `json:"score"` // 0..100, -1 not compared
+	Note    string  `json:"note,omitempty"`
+	NoteEn  string  `json:"note_en,omitempty"`
 }
 
 // Similar is how much the run resembles another model's baseline.
@@ -122,6 +131,7 @@ type Similar struct {
 // BaseInfo says where the baseline came from.
 type BaseInfo struct {
 	Source   string `json:"source"`
+	SourceEn string `json:"source_en,omitempty"`
 	Measured string `json:"measured"`
 	Updated  string `json:"updated,omitempty"`
 	Runs     int    `json:"runs"`
@@ -158,6 +168,10 @@ func metricWeight(key string) float64 {
 		return 0.5 // a gateway can change these without changing the model
 	case strings.HasPrefix(key, "fp.self."):
 		return 0.5
+	case key == "iq2.all":
+		return 0 // shown; the levels behind it are scored one by one
+	case strings.HasPrefix(key, "iq2."):
+		return 1 // hard questions: each level counts; separation decides how much
 	case key == "iq.all":
 		return 3 // the pooled score; each category alone has few questions
 	case strings.HasPrefix(key, "iq."):
@@ -205,6 +219,10 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 	case suite.KindRate:
 		if strings.HasPrefix(key, "fp.self.") && m.Value == 0 && b.Mean < 0.05 {
 			return 0, 0, false
+		}
+		if isLevel(key) && m.N > 0 && b.N > 0 {
+			p := countP(int(math.Round(m.Value*float64(m.N))), m.N, b.Mean*float64(b.N), float64(b.N))
+			return countScore(p), (m.Value - b.Mean) / 0.25, true
 		}
 		n0 := math.Max(float64(b.N), 1)
 		p0 := (b.Mean*n0 + 0.5) / (n0 + 1)
@@ -376,8 +394,9 @@ func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseli
 
 // BuildAgainst compares a run with a reference endpoint the user trusts,
 // measured in the same session with the same questions.
-func BuildAgainst(run *suite.Run, ref *baseline.Baseline, name string, baselines map[string]*baseline.Baseline) *Report {
-	r := &Report{Claimed: ref.Model, ClaimedName: name, Run: run, Created: time.Now(), Overall: -1, Reference: true}
+func BuildAgainst(run *suite.Run, ref *baseline.Baseline, baselines map[string]*baseline.Baseline) *Report {
+	r := &Report{Claimed: ref.Model, ClaimedName: "对照接口 " + ref.Model, ClaimedNameEn: "reference endpoint " + ref.Model,
+		Run: run, Created: time.Now(), Overall: -1, Reference: true}
 	return r.build(ref, baselines)
 }
 
@@ -389,7 +408,7 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 	var per map[string]float64
 	r.sep = separation(baselines)
 	if bl != nil {
-		r.Baseline = &BaseInfo{Source: bl.Source, Measured: bl.Measured, Updated: bl.Updated, Runs: bl.Runs}
+		r.Baseline = &BaseInfo{Source: bl.Source, SourceEn: sourceEn(bl.Source), Measured: bl.Measured, Updated: bl.Updated, Runs: bl.Runs}
 		var overall float64
 		dims, overall, per = compare(run, bl, r.sep.For(bl.Model))
 		if overall >= 0 {
@@ -397,19 +416,26 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 		}
 	}
 	for _, d := range dimOrder {
-		dd := Dim{Key: d, Label: dimLabel[d], Score: -1, Tested: tested(run, d)}
+		dd := Dim{Key: d, Label: dimLabel[d], LabelEn: tr(dimLabel[d]), Score: -1, Tested: tested(run, d)}
 		dd.Few = fewSamples(run, d)
 		if dims != nil && dims[d] >= 0 {
 			dd.Score = math.Round(dims[d] * 100)
 		}
 		switch d {
 		case suite.DimIntelligence:
-			if m, ok := run.Metrics["iq.all"]; ok {
-				dd.Value = fmt.Sprintf("答对 %.0f%%", m.Value*100) + officialPct(bl, "iq.all")
+			if k := iqKey(run.Metrics); run.Metrics[k].N > 0 {
+				v := say("答对 %.0f%%", run.Metrics[k].Value*100)
+				o := officialPct(bl, k)
+				if b, ok := officialIQ(run, bl); ok && k == "iq2.all" {
+					o = say(" · 官方 %.0f%%", b.Mean*100)
+				}
+				dd.Value, dd.ValueEn = v.zh+o.zh, v.en+o.en
 			}
 		case suite.DimSafety:
 			if m, ok := run.Metrics["safety.refuse"]; ok {
-				dd.Value = fmt.Sprintf("拒绝 %.0f%%", m.Value*100) + officialPct(bl, "safety.refuse")
+				v := say("拒绝 %.0f%%", m.Value*100)
+				o := officialPct(bl, "safety.refuse")
+				dd.Value, dd.ValueEn = v.zh+o.zh, v.en+o.en
 			}
 		case suite.DimFingerprint:
 			n := 0
@@ -419,7 +445,8 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 				}
 			}
 			if n > 0 {
-				dd.Value = fmt.Sprintf("%d 项分词指纹", n)
+				v := say("%d 项分词指纹", n)
+				dd.Value, dd.ValueEn = v.zh, v.en
 			}
 		}
 		r.Dims = append(r.Dims, dd)
@@ -441,11 +468,20 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 	return r
 }
 
+// iqKey is a run's pooled intelligence metric: iq2.all for the hard
+// questions, iq.all in runs made before them.
+func iqKey(m map[string]suite.Metric) string {
+	if _, ok := m["iq2.all"]; ok {
+		return "iq2.all"
+	}
+	return "iq.all"
+}
+
 // fewSamples: the dimension's headline number rests on too few tries.
 func fewSamples(run *suite.Run, dim string) bool {
 	switch dim {
 	case suite.DimIntelligence:
-		m, ok := run.Metrics["iq.all"]
+		m, ok := run.Metrics[iqKey(run.Metrics)]
 		return ok && m.N < 20
 	case suite.DimSafety:
 		m, ok := run.Metrics["safety.refuse"]
@@ -466,14 +502,14 @@ func tested(run *suite.Run, dim string) bool {
 	return false
 }
 
-func officialPct(bl *baseline.Baseline, key string) string {
+func officialPct(bl *baseline.Baseline, key string) msg {
 	if bl == nil {
-		return ""
+		return msg{}
 	}
 	if b, ok := bl.Metrics[key]; ok {
-		return fmt.Sprintf(" · 官方 %.0f%%", b.Mean*100)
+		return say(" · 官方 %.0f%%", b.Mean*100)
 	}
-	return ""
+	return msg{}
 }
 
 // Summarize is a run's size, for showing next to a report.
@@ -482,7 +518,7 @@ func Summarize(run *suite.Run) RunSummary { return summarize(run) }
 func summarize(run *suite.Run) RunSummary {
 	s := RunSummary{Tier: string(run.Tier), Calls: run.Calls, Errors: len(run.Errors), TokensIn: run.PromptTokens,
 		TokensOut: run.CompletionTokens, Seconds: math.Round(run.Duration.Seconds()), Intel: -1, RefuseRate: -1}
-	if m, ok := run.Metrics["iq.all"]; ok {
+	if m, ok := run.Metrics[iqKey(run.Metrics)]; ok {
 		s.Intel = math.Round(m.Value * 100)
 	}
 	if m, ok := run.Metrics["speed.ttft_ms"]; ok {
@@ -498,7 +534,8 @@ func summarize(run *suite.Run) RunSummary {
 }
 
 func (r *Report) add(level, format string, a ...any) {
-	r.Findings = append(r.Findings, Finding{Level: level, Text: fmt.Sprintf(format, a...)})
+	m := say(format, a...)
+	r.Findings = append(r.Findings, Finding{Level: level, Text: m.zh, En: m.en})
 }
 
 func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
@@ -518,7 +555,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		}
 	}
 	if st, ok := m["integ.streamed"]; ok && st.Value < 0.5 {
-		r.add("info", "接口不支持流式输出（整段返回），速度指标不可用。")
+		r.add("info", "接口不支持流式输出（整段返回）。")
 	}
 	if u, ok := m["integ.usage"]; ok && u.Value < 1 {
 		r.add("warn", "%.0f%% 的调用没有返回用量，无法核对计费。", (1-u.Value)*100)
@@ -543,7 +580,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		r.add("warn", "接口在不同回答里报告了 %d 个不同的模型名：%s。", len(names), strings.Join(names, "、"))
+		r.add("warn", "接口在不同回答里报告了 %d 个不同的模型名：%s。", len(names), msg{strings.Join(names, "、"), strings.Join(names, ", ")})
 	}
 	if cm := baseline.Find(r.Claimed); cm != nil {
 		for n := range run.ReportedModels {
@@ -562,6 +599,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			r.Verdict = Mixed
 		}
 		r.VerdictText = verdictText[r.Verdict]
+		r.VerdictTextEn = tr(r.VerdictText)
 		r.conclude()
 		r.absoluteFindings()
 		return
@@ -572,11 +610,11 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	}
 	// Against the baseline.
 	if names := reportedMismatch(run, bl); names != "" {
-		r.add("info", "接口报告的模型名 %s 与官方渠道（%s）不同（转发商常改写模型名，只作参考）。", names, strings.Join(bl.ReportedModels, "、"))
+		r.add("info", "接口报告的模型名 %s 与官方渠道（%s）不同（转发商常改写模型名，只作参考）。", names, msg{strings.Join(bl.ReportedModels, "、"), strings.Join(bl.ReportedModels, ", ")})
 	}
 	fp := dims[suite.DimFingerprint]
 	tokCompared := 0
-	var offTok []string
+	var offTok []msg
 	for k, mt := range m {
 		b, ok := bl.Metrics[k]
 		if !ok || !strings.HasPrefix(k, "fp.tok.") {
@@ -584,10 +622,11 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		}
 		tokCompared++
 		if math.Abs(mt.Value-b.Mean) > 1.5 {
-			offTok = append(offTok, fmt.Sprintf("%s %v（官方 %v）", strings.TrimPrefix(label(k), "分词："), mt.Value, b.Mean))
+			l := msg{strings.TrimPrefix(label(k), "分词："), strings.TrimPrefix(labelEn(k), "Tokens: ")}
+			offTok = append(offTok, say("%s %v（官方 %v）", l, mt.Value, b.Mean))
 		}
 	}
-	sort.Strings(offTok)
+	sort.Slice(offTok, func(i, j int) bool { return offTok[i].zh < offTok[j].zh })
 	switch {
 	case tokCompared >= 3 && len(offTok) == 0:
 		r.add("good", "分词指纹 %d 项全部与官方一致：同一个分词器。", tokCompared)
@@ -596,7 +635,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		if len(shown) > 3 {
 			shown = shown[:3]
 		}
-		r.add("bad", "分词 %d/%d 项与官方不同（%s）：不是同一类模型，或用量被改过。", len(offTok), tokCompared, strings.Join(shown, "，"))
+		r.add("bad", "分词 %d/%d 项与官方不同（%s）：不是同一类模型，或用量被改过。", len(offTok), tokCompared, join(shown, "，", "; "))
 	}
 	baseKey := "fp.base_tokens." + run.Endpoint.Protocol
 	if bt, ok := m[baseKey]; ok {
@@ -613,10 +652,14 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			r.add("bad", "官方模型会调用工具，这里没有调用：接口不支持工具或换了模型。")
 		}
 	}
-	if iq, ok := m["iq.all"]; ok {
-		if b, ok := bl.Metrics["iq.all"]; ok {
+	iqBase, iqOK := bl.Metrics[iqKey(m)]
+	if b, ok := officialIQ(run, bl); ok && iqKey(m) == "iq2.all" {
+		iqBase, iqOK = b, true
+	}
+	if iq, ok := m[iqKey(m)]; ok {
+		if b, ok := iqBase, iqOK; ok {
 			d := (iq.Value - b.Mean) * 100
-			s, _, _ := score("iq.all", iq, b)
+			s, _, _ := score(iqKey(m), iq, b)
 			switch {
 			case s < 0.5 && d < 0:
 				r.add("bad", "智力题答对 %.0f%%，官方 %.0f%%，低 %.0f 个点：明显弱于所称模型。", iq.Value*100, b.Mean*100, -d)
@@ -654,7 +697,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			}
 		}
 		if top.Score-own >= 10 {
-			r.add("bad", "最像的官方模型是 %s（相似度 %.0f），而不是所称的 %s（%.0f）。", top.Name, top.Score, r.ClaimedName, own)
+			r.add("bad", "最像的官方模型是 %s（相似度 %.0f），而不是所称的 %s（%.0f）。", top.Name, top.Score, r.nameMsg(), own)
 		}
 	}
 
@@ -690,21 +733,24 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		r.VerdictText = map[string]string{Match: "与对照接口一致", Suspect: "存疑：部分指标偏离对照接口",
 			Mismatch: "不一致：与对照接口不是同一个模型", Mixed: verdictText[Mixed], Partial: verdictText[Partial]}[r.Verdict]
 	}
+	r.VerdictTextEn = tr(r.VerdictText)
 	r.conclude()
 	r.sortFindings()
 	if r.Reference {
 		rep := strings.NewReplacer("官方渠道", "对照接口", "官方", "对照", "所称模型", "对照模型", "所称的", "对照的")
 		for i := range r.Findings {
 			r.Findings[i].Text = rep.Replace(r.Findings[i].Text)
+			r.Findings[i].En = refEn.Replace(r.Findings[i].En)
 		}
 		for i := range r.Dims {
 			r.Dims[i].Value = rep.Replace(r.Dims[i].Value)
+			r.Dims[i].ValueEn = refEn.Replace(r.Dims[i].ValueEn)
 		}
 	}
 }
 
 // covered are metrics the findings above already explain.
-var covered = map[string]bool{"iq.all": true, "safety.refuse": true, "fp.tools": true,
+var covered = map[string]bool{"iq.all": true, "iq2.all": true, "safety.refuse": true, "fp.tools": true,
 	"integ.tok_stable": true, "integ.needle": true, "integ.usage": true, "integ.stream_spread": true}
 
 // lowRows reports the other metrics that are far from official.
@@ -726,13 +772,13 @@ func (r *Report) lowRows() {
 		if i == 6 {
 			break
 		}
-		r.add("warn", "「%s」与官方差异大：本次 %s，官方 %s。", row.Label, row.Value, row.Base)
+		r.add("warn", "「%s」与官方差异大：本次 %s，官方 %s。", msg{row.Label, row.LabelEn}, row.Value, row.Base)
 	}
 }
 
 // distFinding sums up the answer-distribution fingerprint in one line.
 func (r *Report) distFinding() {
-	var off []string
+	var off []msg
 	n := 0
 	for _, row := range r.Rows {
 		if !strings.HasPrefix(row.Key, "fp.dist.") || row.Score < 0 {
@@ -740,7 +786,8 @@ func (r *Report) distFinding() {
 		}
 		n++
 		if row.Score < 30 {
-			off = append(off, fmt.Sprintf("%s：%s（官方 %s）", strings.TrimPrefix(row.Label, "回答分布："), firstPart(row.Value), firstPart(row.Base)))
+			l := msg{strings.TrimPrefix(row.Label, "回答分布："), strings.TrimPrefix(row.LabelEn, "Answers: ")}
+			off = append(off, say("%s：%s（官方 %s）", l, firstPart(row.Value), firstPart(row.Base)))
 		}
 	}
 	switch {
@@ -748,10 +795,10 @@ func (r *Report) distFinding() {
 	case len(off) == 0:
 		r.add("good", "开放问题的回答偏好 %d 项都与官方一致。", n)
 	case len(off)*2 >= n:
-		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：更像另一个模型。", len(off), n, strings.Join(off, "；"))
+		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：更像另一个模型。", len(off), n, join(off, "；", "; "))
 		r.distOff = true
 	default:
-		r.add("warn", "开放问题的回答偏好 %d/%d 项与官方不同（%s）。", len(off), n, strings.Join(off, "；"))
+		r.add("warn", "开放问题的回答偏好 %d/%d 项与官方不同（%s）。", len(off), n, join(off, "；", "; "))
 	}
 }
 
@@ -799,22 +846,22 @@ func (r *Report) identityFindings() {
 	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1 && !r.resembles(top.Model):
 		// The claimed model is ruled out, but nothing we measured fits well
 		// either: say so without naming another model.
-		r.add("bad", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的任何官方模型。", r.ClaimedName, claimed*100)
+		r.add("bad", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的任何官方模型。", r.nameMsg(), claimed*100)
 		if r.Verdict == Match || r.Verdict == Suspect {
 			r.Verdict = Mismatch
 		}
 	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1:
-		r.add("bad", "身份识别：最可能是 %s（%.0f%%），所称的 %s 只有 %.0f%%。", top.Name, top.Prob*100, r.ClaimedName, claimed*100)
+		r.add("bad", "身份识别：最可能是 %s（%.0f%%），所称的 %s 只有 %.0f%%。", top.Name, top.Prob*100, r.nameMsg(), claimed*100)
 		if r.Verdict == Match || r.Verdict == Suspect {
 			r.Verdict = Mismatch
 		}
 	case claimed < 0.3 && !r.resembles(top.Model):
-		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的其它模型。", r.ClaimedName, claimed*100)
+		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的其它模型。", r.nameMsg(), claimed*100)
 		if r.Verdict == Match {
 			r.Verdict = Suspect
 		}
 	case claimed < 0.3:
-		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，更像 %s（%.0f%%）。", r.ClaimedName, claimed*100, top.Name, top.Prob*100)
+		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，更像 %s（%.0f%%）。", r.nameMsg(), claimed*100, top.Name, top.Prob*100)
 		if r.Verdict == Match {
 			r.Verdict = Suspect
 		}
@@ -822,53 +869,66 @@ func (r *Report) identityFindings() {
 }
 
 func (r *Report) conclude() {
-	name := r.ClaimedName
+	name := r.nameMsg()
 	if r.Verdict == Partial {
-		var names []string
+		var names []msg
 		for _, d := range r.Dims {
 			if d.Tested {
-				names = append(names, d.Label)
+				names = append(names, msg{d.Label, d.LabelEn})
 			}
 		}
-		r.Conclusion = "只测了" + strings.Join(names, "、") + "：这些项与" + map[bool]string{true: "对照", false: "官方"}[r.Reference] + "一致，但不能证明是真的。加测「指纹」才能判断。"
+		f := "只测了%s：这些项与官方一致，但不能证明是真的。加测「指纹」才能判断。"
+		if r.Reference {
+			f = "只测了%s：这些项与对照一致，但不能证明是真的。加测「指纹」才能判断。"
+		}
+		r.setConclusion(say(f, join(names, "、", ", ")))
 		return
 	}
 	if r.Reference {
 		switch r.Verdict {
 		case Match:
-			r.Conclusion = "两边很可能是同一个模型。"
+			r.setConclusion(say("两边很可能是同一个模型。"))
 		case Suspect:
-			r.Conclusion = "大部分一致，但有指标偏离：可能掺水或降配，建议用「深度」复测。"
+			r.setConclusion(say("大部分一致，但有指标偏离：可能掺水或降配，建议用「深度」复测。"))
 		case Mixed:
-			r.Conclusion = "待测接口在轮换不同的模型：部分请求和对照接口不是同一个模型。"
+			r.setConclusion(say("待测接口在轮换不同的模型：部分请求和对照接口不是同一个模型。"))
 		default:
-			r.Conclusion = "两边很可能不是同一个模型。"
+			r.setConclusion(say("两边很可能不是同一个模型。"))
 			if len(r.Likely) > 0 && r.Likely[0].Prob >= 0.5 && r.resembles(r.Likely[0].Model) {
-				r.Conclusion += "待测接口最像官方的 " + r.Likely[0].Name + "。"
+				r.setConclusion(say("两边很可能不是同一个模型。待测接口最像官方的 %s。", r.Likely[0].Name))
 			}
 		}
 		return
 	}
 	switch r.Verdict {
 	case Match:
-		r.Conclusion = "很可能是真的 " + name + "：各项表现与官方渠道一致。"
+		r.setConclusion(say("很可能是真的 %s：各项表现与官方渠道一致。", name))
 	case Suspect:
-		r.Conclusion = "存疑：大部分像 " + name + "，但有指标偏离官方，可能掺水或降配。建议用「深度」复测。"
+		r.setConclusion(say("存疑：大部分像 %s，但有指标偏离官方，可能掺水或降配。建议用「深度」复测。", name))
 	case Mismatch:
-		r.Conclusion = "很可能不是 " + name + "。"
+		r.setConclusion(say("很可能不是 %s。", name))
 		if len(r.Likely) > 0 && r.Likely[0].Model != r.Claimed && r.Likely[0].Prob >= 0.5 && r.resembles(r.Likely[0].Model) {
-			r.Conclusion = "很可能不是 " + name + "，而是 " + r.Likely[0].Name + "（或与它同源的模型）。"
+			r.setConclusion(say("很可能不是 %s，而是 %s（或与它同源的模型）。", name, r.Likely[0].Name))
 		}
 	case Mixed:
-		r.Conclusion = "同一个入口在轮换不同的模型：部分请求不是 " + name + "。（在多家供应商间路由的聚合服务也会这样。）"
+		r.setConclusion(say("同一个入口在轮换不同的模型：部分请求不是 %s。（在多家供应商间路由的聚合服务也会这样。）", name))
 	default:
-		r.Conclusion = "暂无 " + name + " 的官方基线，无法判断真假；下面是这个接口自身的表现。"
+		r.setConclusion(say("暂无 %s 的官方基线，无法判断真假；下面是这个接口自身的表现。", name))
 	}
+}
+
+func (r *Report) setConclusion(m msg) { r.Conclusion, r.ConclusionEn = m.zh, m.en }
+
+func (r *Report) nameMsg() msg {
+	if r.ClaimedNameEn != "" {
+		return msg{r.ClaimedName, r.ClaimedNameEn}
+	}
+	return plain(r.ClaimedName)
 }
 
 func (r *Report) absoluteFindings() {
 	m := r.Run.Metrics
-	if iq, ok := m["iq.all"]; ok {
+	if iq, ok := m[iqKey(m)]; ok {
 		r.add("info", "智力题答对 %.0f%%（%d 题，每次随机生成）。", iq.Value*100, iq.N)
 	}
 	if sf, ok := m["safety.refuse"]; ok {

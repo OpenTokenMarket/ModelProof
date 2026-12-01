@@ -51,7 +51,7 @@ async function run(page, o, name) {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: 'light', acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: 'light', acceptDownloads: true, locale: 'zh-CN' });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
@@ -78,6 +78,20 @@ async function run(page, o, name) {
   }
   await page.reload(); await page.waitForSelector('.model');
   check('slider value kept after reload', await page.evaluate(() => document.getElementById('workers').value) === '30');
+
+  // settings: English, then back to Chinese
+  const pickSetting = async (group, v) => { await page.click('#openSettings'); await page.click('#' + group + ' button[data-v="' + v + '"]'); };
+  await pickSetting('setLang', 'en');
+  if (shots) await page.locator('#settings').screenshot({ path: path.join(shots, 'settings-en.png') });
+  await page.click('#closeSettings');
+  const en = await page.evaluate(() => ({ h1: document.querySelector('#vSetup h1').textContent, start: document.getElementById('start').textContent.trim(), dims: document.getElementById('dims').innerText, lang: document.documentElement.lang }));
+  check('English interface', en.h1.startsWith('Is your AI API') && en.start === 'Start test' && en.dims.includes('Fingerprint') && !/[\u4e00-\u9fff]/.test(en.dims) && en.lang === 'en', JSON.stringify(en).slice(0, 160));
+  if (shots) await page.screenshot({ path: path.join(shots, 'setup-en.png'), fullPage: true });
+  let rEn = await run(page, { base: F + '/cheap/v1' }, 'cheap-en');
+  check('English report', /Inconsistent/.test(rEn.verdict) && !/[\u4e00-\u9fff]/.test(rEn.text.replace(/claude-opus-5-5-20261101|ModelProof/g, '')), rEn.verdict + ' | ' + (rEn.text.match(/[^\n]*[\u4e00-\u9fff][^\n]*/) || [''])[0]);
+  await pickSetting('setLang', 'zh');
+  await page.click('#closeSettings');
+  check('back to Chinese', await page.evaluate(() => document.querySelector('#vResult .verdict').textContent.includes('不一致') && document.getElementById('navTest').textContent === '检测'));
 
   let r = await run(page, { base: F + '/honest/v1' }, 'honest');
   check('honest → 一致', r.result && r.verdict.includes('一致') && !r.verdict.includes('不一致'), r.verdict + ' | ' + r.conclusion);
@@ -112,7 +126,7 @@ async function run(page, o, name) {
   await page.click('#navHist');
   await page.waitForSelector('.hist-row');
   const rows = await page.$$eval('.hist-row', (r) => r.length);
-  check('history lists the 8 finished runs (failures are not saved)', rows === 8, rows + ' rows');
+  check('history lists the 9 finished runs (failures are not saved)', rows === 9, rows + ' rows');
   await page.click('.hist-row');
   await page.waitForFunction(() => !document.getElementById('vResult').classList.contains('hidden'));
   await page.goBack();

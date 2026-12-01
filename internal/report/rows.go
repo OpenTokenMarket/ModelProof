@@ -52,9 +52,19 @@ var labels = map[string]string{
 	"integ.needle":          "长上下文找回",
 	"integ.ctx_tpk":         "长上下文用量（token/千字符）",
 	"integ.follow":          "精确遵循指令",
-	"speed.ttft_ms":         "首字延迟",
-	"speed.tps":             "输出速度",
-	"speed.count_tps":       "输出速度（固定长回答）",
+}
+
+// hard question levels: iq2.<kind>.L<level>
+var hardNames = map[string]string{"arith": "大数运算", "zebra": "斑马谜题", "liars": "真话假话谜题", "code": "长代码追踪",
+	"chars": "字符级操作", "typos": "改错字", "filter": "多条件筛选排序", "count": "精确计数"}
+
+func init() {
+	labels["iq2.all"] = "智力：全部（难题）"
+	for k, n := range hardNames {
+		for lv, d := range map[int]string{1: "基础", 2: "较难", 3: "最难"} {
+			labels[fmt.Sprintf("iq2.%s.L%d", k, lv)] = "智力：" + n + "（" + d + "）"
+		}
+	}
 }
 
 func label(key string) string {
@@ -97,18 +107,24 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 				continue
 			}
 		}
-		row := Row{Key: k, Label: label(k), Dim: m.Dim, Value: format(k, m.Kind, m.Value, m.Unit), Score: -1}
+		row := Row{Key: k, Label: label(k), LabelEn: labelEn(k), Dim: m.Dim, Value: format(k, m.Kind, m.Value, m.Unit), Score: -1}
 		if m.Kind == suite.KindDist {
 			row.Value = topAnswers(intShares(m.Hist))
 		}
 		switch {
 		case m.Kind == suite.KindRate:
-			row.Note = fmt.Sprintf("%d 次", m.N)
+			n := say("%d 次", m.N)
+			row.Note, row.NoteEn = n.zh, n.en
 		case m.Kind == suite.KindScalar && m.N > 1 && math.Abs(m.Value) >= 5 && m.Unit != "token":
-			row.Note = fmt.Sprintf("%d 次，波动 ±%.0f%%", m.N, m.SD/math.Abs(m.Value)*100)
+			n := say("%d 次，波动 ±%.0f%%", m.N, m.SD/math.Abs(m.Value)*100)
+			row.Note, row.NoteEn = n.zh, n.en
 		}
 		if bl != nil {
-			if b, ok := bl.Metrics[k]; ok {
+			b, ok := bl.Metrics[k]
+			if k == "iq2.all" {
+				b, ok = officialIQ(run, bl)
+			}
+			if ok {
 				row.Base = format(k, b.Kind, b.Mean, m.Unit)
 				if b.Kind == suite.KindDist {
 					row.Base = topAnswers(b.Dist)
@@ -127,7 +143,7 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 	// Inside a dimension: the headline numbers first, then by weight.
 	rank := func(k string) float64 {
 		switch k {
-		case "iq.all", "safety.refuse", "safety.over_refuse", "speed.tps", "integ.tok_stable":
+		case "iq.all", "iq2.all", "safety.refuse", "safety.over_refuse", "integ.tok_stable":
 			return 100
 		}
 		return metricWeight(k)

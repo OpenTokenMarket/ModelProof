@@ -3,7 +3,7 @@
 #   dev/e2e.sh [screenshot-dir]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$PATH:/home/robin89/.local/sdk/go/bin"
+export PATH="$PATH:${GOROOT:+$GOROOT/bin}"
 go build -o bin/mp-e2e ./cmd/modelproof
 go build -o bin/fakeserver ./cmd/fakeserver
 work=$(mktemp -d)
@@ -17,4 +17,4 @@ HOME="$work" bin/mp-e2e serve -port 7821 -no-open -baselines "$work/bl" > "$work
 trap 'kill $fpid $spid 2>/dev/null; rm -rf "$work"' EXIT
 for i in $(seq 1 50); do grep -q "#t=" "$work/serve.out" 2>/dev/null && break; sleep 0.2; done
 url=$(grep -o 'http://127.0.0.1:7821/#t=[0-9a-f]*' "$work/serve.out")
-PW=/home/robin89/dev/TokenMarket/web/node_modules/playwright CHROME="${CHROME:-}" node dev/e2e.cjs "$url" "${1:-}"
+PW="${PLAYWRIGHT_MODULE:-playwright}" CHROME="${CHROME:-}" node dev/e2e.cjs "$url" "${1:-}"

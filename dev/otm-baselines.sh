@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${OTM_KEY:?set OTM_KEY to an OpenTokenMarket API key with balance}"
-export PATH="$PATH:/home/robin89/.local/sdk/go/bin" MODELPROOF_KEY="$OTM_KEY"
+export MODELPROOF_KEY="$OTM_KEY"
 BASE="${OTM_BASE:-https://api.opentokenmarket.com/v1}"
 go build -o bin/modelproof ./cmd/modelproof
 # claimed id = OTM public model name

@@ -1,0 +1,60 @@
+{
+  "endpoint": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 1402748337635135979,
+  "started": "2026-12-02T02:07:05.6422586+08:00",
+  "duration": 54191489200,
+  "calls": 15,
+  "prompt_tokens": 2352,
+  "completion_tokens": 60123,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.5333333333333333,
+      "n": 15
+    },
+    "iq2.arith.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0,
+      "n": 3
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6666666666666666,
+      "n": 3
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "deepseek-flash": 15
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

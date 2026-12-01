@@ -1,0 +1,132 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "claude-sonnet-5-5",
+    "protocol": "openai"
+  },
+  "tier": "calib",
+  "seed": 8441062819143591406,
+  "started": "2026-12-02T01:51:00.5486244+08:00",
+  "duration": 155558928500,
+  "calls": 85,
+  "prompt_tokens": 20823,
+  "completion_tokens": 116052,
+  "metrics": {
+    "iq2.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.9294117647058824,
+      "n": 85
+    },
+    "iq2.arith.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.arith.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.chars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.chars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.code.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.code.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.count.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.count.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L1": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.filter.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.liars.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.liars.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.typos.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.8,
+      "n": 5
+    },
+    "iq2.typos.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.6,
+      "n": 5
+    },
+    "iq2.zebra.L2": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    },
+    "iq2.zebra.L3": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 5
+    }
+  },
+  "dims": [
+    "intelligence"
+  ],
+  "reported_models": {
+    "claude-sonnet-5-5": 85
+  },
+  "workers": 5,
+  "busy_lowest": 5
+}

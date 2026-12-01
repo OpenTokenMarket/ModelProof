@@ -73,6 +73,7 @@ func runApp(port int, baselinesDir string) error {
 		return err
 	}
 	s := web.New(bls)
+	s.Version = version
 	s.HistoryDir = filepath.Join(dir, "reports")
 	s.OnIdle = func() {
 		log.Print("window closed; exiting")

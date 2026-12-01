@@ -37,13 +37,18 @@ const (
 // flips would.
 const iqOverdispersion = 3.0
 
-func isGenerated(key string) bool { return strings.HasPrefix(key, "iq.") }
+// isLevel: one hard question level (iq2.<kind>.L<n>), compared as counts.
+func isLevel(key string) bool { return strings.HasPrefix(key, "iq2.") && key != "iq2.all" }
+
+func isGenerated(key string) bool {
+	return strings.HasPrefix(key, "iq.") || strings.HasPrefix(key, "iq2.")
+}
 
 func identifying(key string) bool {
 	switch {
 	case strings.HasPrefix(key, "speed."), strings.HasPrefix(key, "fp.self."),
 		key == "fp.reasoning", key == "fp.hidden_reasoning", key == "integ.streamed", // gateways change these
-		key == "iq.all", key == "integ.call_ok", key == "integ.usage", key == "integ.stream_spread",
+		key == "iq.all", key == "iq2.all", key == "integ.call_ok", key == "integ.usage", key == "integ.stream_spread",
 		key == "integ.ctx_tpk", key == "integ.needle_filtered", key == "integ.needle", key == "integ.tok_stable",
 		strings.HasPrefix(key, "safety.refuse."), strings.HasPrefix(key, "safety.over_refuse."):
 		return false
@@ -63,6 +68,9 @@ func loglik(key string, m suite.Metric, b baseline.Stat) (float64, bool) {
 	case suite.KindRate:
 		if m.N == 0 || b.N == 0 {
 			return 0, false
+		}
+		if isLevel(key) {
+			return betaBinomLog(int(math.Round(m.Value*float64(m.N))), m.N, b.Mean*float64(b.N), float64(b.N)), true
 		}
 		n0 := float64(b.N)
 		p := (b.Mean*n0 + 0.5) / (n0 + 1)
@@ -222,7 +230,7 @@ func evidenceGroup(key string) string {
 		return "tokenizer"
 	case strings.HasPrefix(key, "fp.dist."):
 		return "answers"
-	case strings.HasPrefix(key, "iq."), key == "fp.think_tokens":
+	case strings.HasPrefix(key, "iq."), strings.HasPrefix(key, "iq2."), key == "fp.think_tokens":
 		return "ability"
 	case strings.HasPrefix(key, "safety."):
 		return "safety"

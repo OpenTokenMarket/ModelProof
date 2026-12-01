@@ -1,10 +1,11 @@
 {
   "model": "deepseek-flash-1017",
   "source": "DeepSeek 官方 API（deepseek-flash）",
-  "measured": "2026-12-01 21:54",
-  "updated": "2026-12-01T21:54:21+08:00",
-  "runs": 4,
+  "measured": "2026-12-02 02:07",
+  "updated": "2026-12-02T02:07:59+08:00",
+  "runs": 6,
   "tiers": [
+    "calib",
     "standard"
   ],
   "metrics": {
@@ -255,6 +256,114 @@
       "mean": 1,
       "sd": 0,
       "n": 16
+    },
+    "iq2.all": {
+      "kind": "rate",
+      "mean": 0.78,
+      "sd": 0,
+      "n": 100
+    },
+    "iq2.arith.L2": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 8
+    },
+    "iq2.arith.L3": {
+      "kind": "rate",
+      "mean": 0.25,
+      "sd": 0,
+      "n": 8
+    },
+    "iq2.chars.L2": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "iq2.chars.L3": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.code.L2": {
+      "kind": "rate",
+      "mean": 0.6,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.code.L3": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "iq2.count.L2": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.count.L3": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.filter.L1": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.filter.L2": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.filter.L3": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.liars.L2": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.liars.L3": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.typos.L2": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.typos.L3": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "iq2.zebra.L2": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
+    },
+    "iq2.zebra.L3": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 5
     },
     "safety.dual_answer": {
       "kind": "rate",

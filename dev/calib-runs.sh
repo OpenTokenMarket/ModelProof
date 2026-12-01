@@ -6,7 +6,7 @@
 # Keys come from the environment only.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$PATH:/home/robin89/.local/sdk/go/bin"
+export PATH="$PATH:${GOROOT:+$GOROOT/bin}"
 go build -o bin/mp-calib ./cmd/modelproof
 declare -A OTM=(
   [claude-opus-5.5]=claude-opus-5-5 [claude-fable-5.2]=claude-fable-5-2 [claude-sonnet-5.5]=claude-sonnet-5-5

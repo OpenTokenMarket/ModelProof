@@ -38,6 +38,8 @@ var static embed.FS
 
 // Server is the local web interface.
 type Server struct {
+	// Version is the program's version, shown in settings.
+	Version   string
 	Token     string
 	Baselines map[string]*baseline.Baseline
 	// HistoryDir keeps finished reports (no keys in them); "" keeps none.
@@ -181,7 +183,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		}
 		models = append(models, mm)
 	}
-	writeJSON(w, map[string]any{"models": models, "estimates": s.est, "dims": suite.AllDims, "app": s.OnIdle != nil})
+	writeJSON(w, map[string]any{"models": models, "estimates": s.est, "dims": suite.AllDims, "app": s.OnIdle != nil, "version": s.Version})
 }
 
 type runRequest struct {
@@ -342,7 +344,12 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 				}
 			}()
 		}
-		run, err = (&suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("t")}).Run(runCtx)
+		// the hard questions that tell the claimed model from the others
+		var hard []suite.HardLevel
+		if refEP == nil {
+			hard = report.PickHard(req.Claimed, s.Baselines, HardLevels)
+		}
+		run, err = (&suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Hard: hard, Progress: progress("t")}).Run(runCtx)
 		if fatal(run, err) {
 			stopBoth()
 		}
@@ -366,7 +373,7 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 				fail(aerr.Error())
 				return
 			}
-			rep = report.BuildAgainst(run, refBl, "对照接口 "+refEP.Model, s.Baselines)
+			rep = report.BuildAgainst(run, refBl, s.Baselines)
 			rep.RefEndpoint = refEP
 			rs := report.Summarize(refRun)
 			rep.RefSummary = &rs
@@ -526,7 +533,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		_ = enc.Encode(rep)
 		return
 	}
-	page, err := HTML(rep)
+	page, err := HTML(rep, r.URL.Query().Get("lang"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -536,8 +543,12 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(page)
 }
 
-// HTML is a report as one self-contained page.
-func HTML(rep *report.Report) ([]byte, error) {
+// HardLevels is how many hard question levels a run asks (each several
+// times, by tier).
+const HardLevels = 5
+
+// HTML is a report as one self-contained page, in lang ("en" or Chinese).
+func HTML(rep *report.Report, lang string) ([]byte, error) {
 	css, err := static.ReadFile("static/style.css")
 	if err != nil {
 		return nil, err
@@ -550,14 +561,28 @@ func HTML(rep *report.Report) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	js = append(append(brands, '\n'), js...)
+	i18n, err := static.ReadFile("static/i18n.js")
+	if err != nil {
+		return nil, err
+	}
+	if lang != "en" {
+		lang = "zh"
+	}
+	js = append(append(append(append([]byte("window.MP_LANG='"+lang+"';\n"), i18n...), brands...), '\n'), js...)
 	data, err := json.Marshal(rep) // escapes <, > and & for a script tag
 	if err != nil {
 		return nil, err
 	}
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ModelProof 模型验真 · 报告 · `)
-	b.WriteString(htmlEscape(rep.ClaimedName))
+	title, htmlLang, name := "ModelProof 模型验真 · 报告 · ", "zh-CN", rep.ClaimedName
+	if lang == "en" {
+		title, htmlLang = "ModelProof report · ", "en"
+		if rep.ClaimedNameEn != "" {
+			name = rep.ClaimedNameEn
+		}
+	}
+	b.WriteString(`<!doctype html><html lang="` + htmlLang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + title)
+	b.WriteString(htmlEscape(name))
 	b.WriteString(`</title><style>`)
 	b.Write(css)
 	b.WriteString(`</style></head><body class="export"><main class="wrap"><div id="report"></div></main><script>`)

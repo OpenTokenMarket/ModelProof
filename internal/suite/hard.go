@@ -682,29 +682,75 @@ var CalibPer = 5
 // HardMaxTokens caps an answer to a hard question (reasoning included).
 const HardMaxTokens = 6144
 
-// calibJobs asks every level of every hard kind; each level is its own
-// metric (iq2.<kind>.L<level>).
+// calibJobs asks every level of every hard kind.
 func calibJobs(rng *rand.Rand, per int) []job {
 	var jobs []job
 	for range per {
 		for _, k := range HardKinds {
 			for _, lv := range k.Levels {
-				it := k.gen(rng, lv)
-				key := fmt.Sprintf("iq2.%s.L%d", k.Cat, lv)
-				jobs = append(jobs, job{phase: DimIntelligence, in: 400, out: 2500, secs: 25, run: func(ctx context.Context, c *collector) error {
-					res, err := c.call(ctx, llm.Request{System: solveSystem, Messages: user(it.prompt), MaxTokens: HardMaxTokens})
-					if err != nil {
-						return err
-					}
-					c.rate(key, grade(it, res.Text))
-					c.rate("iq2.all", grade(it, res.Text))
-					c.sample("fp.think_tokens."+k.Cat, float64(res.CompletionTokens))
-					return nil
-				}})
+				jobs = append(jobs, hardJob(k.gen(rng, lv), k.Cat, lv))
 			}
 		}
 	}
 	return jobs
+}
+
+// hardJob asks one hard question; each level is its own metric
+// (iq2.<kind>.L<level>), and iq2.all pools them.
+func hardJob(it item, cat string, level int) job {
+	key := fmt.Sprintf("iq2.%s.L%d", cat, level)
+	out := HardCost(HardLevel{cat, level})
+	return job{phase: DimIntelligence, in: 400, out: out, secs: 3 + float64(out)/100, run: func(ctx context.Context, c *collector) error {
+		res, err := c.call(ctx, llm.Request{System: solveSystem, Messages: user(it.prompt), MaxTokens: HardMaxTokens})
+		if err != nil {
+			return err // a failed call is not a wrong answer
+		}
+		ok := grade(it, res.Text)
+		c.rate(key, ok)
+		c.rate("iq2.all", ok)
+		// how a model shows and spends its reasoning is a family trait
+		c.rate("fp.reasoning", res.Reasoning > 0)
+		c.rate("fp.hidden_reasoning", hiddenThinking(res))
+		return nil
+	}}
+}
+
+// HardLevel is one kind of hard question at one level.
+type HardLevel struct {
+	Cat   string
+	Level int
+}
+
+// Key is the level's metric (iq2.<kind>.L<level>).
+func (h HardLevel) Key() string { return fmt.Sprintf("iq2.%s.L%d", h.Cat, h.Level) }
+
+// HardPick is the intelligence test when no claimed model narrows it down
+// (a reference endpoint): the levels that separate the official models
+// best for their token cost, from cmd/calibpick on the calibration runs.
+// With a claimed model, PickHard in the report package chooses instead.
+var HardPick = []HardLevel{{"code", 3}, {"arith", 3}, {"chars", 2}, {"typos", 3}, {"filter", 3}}
+
+// HardCost is about how many output tokens a level's question takes
+// (reasoning included), for choosing levels and estimating a run.
+func HardCost(h HardLevel) int {
+	c := map[string][4]int{
+		"arith": {0, 2000, 3000, 3000}, "code": {0, 1500, 2500, 3500}, "chars": {0, 400, 1800, 400},
+		"typos": {0, 100, 150, 250}, "filter": {0, 300, 500, 900}, "zebra": {0, 1000, 1500, 2500},
+		"liars": {0, 800, 1200, 1800}, "count": {0, 800, 1200, 1800},
+	}[h.Cat]
+	if h.Level < 1 || h.Level > 3 || c[h.Level] == 0 {
+		return 2000
+	}
+	return c[h.Level]
+}
+
+func hardGenOf(cat string) hardGen {
+	for _, k := range HardKinds {
+		if k.Cat == cat {
+			return k.gen
+		}
+	}
+	return nil
 }
 
 // HardProbe is one hard question with a grader, for checking generators.

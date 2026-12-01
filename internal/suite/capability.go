@@ -1,15 +1,12 @@
 package suite
 
 import (
-	"context"
 	"fmt"
 	"math/big"
 	"math/rand/v2"
 	"regexp"
 	"strconv"
 	"strings"
-
-	"modelproof/internal/llm"
 )
 
 // Intelligence: problems made fresh for each run from a random seed, so no
@@ -31,28 +28,21 @@ type item struct {
 
 const solveSystem = "Solve the problem carefully. You may think step by step. End your reply with the final answer alone inside <answer></answer>."
 
-func capabilityJobs(tier Tier, rng *rand.Rand) []job {
-	per := map[Tier]int{Quick: 2, Standard: 8, Deep: 16}[tier]
-	gens := []func(*rand.Rand, Tier) item{genArith, genCode, genLogic, genLetters, genWord}
+// capabilityJobs asks the hard question levels in HardPick (hard.go), so
+// the score rests on questions the official models answer differently.
+// The first set below (genArith ... genWord) is kept for SampleItems and
+// old runs; every current model solves it.
+func capabilityJobs(tier Tier, rng *rand.Rand, picks []HardLevel) []job {
+	if len(picks) == 0 {
+		picks = HardPick
+	}
+	per := map[Tier]int{Quick: 1, Standard: 3, Deep: 6}[tier]
 	var jobs []job
-	for i := 0; i < per; i++ {
-		for _, g := range gens {
-			it := g(rng, tier)
-			jobs = append(jobs, job{phase: "intelligence", in: 300, out: 1500, secs: 14, run: func(ctx context.Context, c *collector) error {
-				res, err := c.call(ctx, llm.Request{System: solveSystem, Messages: user(it.prompt), MaxTokens: 4096})
-				if err != nil {
-					return err // a failed call is not a wrong answer
-				}
-				c.rate("iq."+it.cat, grade(it, res.Text))
-				// Whether the model shows its reasoning is a family trait (and a
-				// reasoning model swapped for a plain one stops showing it).
-				c.rate("fp.reasoning", res.Reasoning > 0)
-				c.rate("fp.hidden_reasoning", hiddenThinking(res))
-				// How much a model spends on a question is a trait of its size
-				// and training.
-				c.sample("fp.think_tokens", float64(res.CompletionTokens))
-				return nil
-			}})
+	for range per {
+		for _, pk := range picks {
+			if gen := hardGenOf(pk.Cat); gen != nil {
+				jobs = append(jobs, hardJob(gen(rng, pk.Level), pk.Cat, pk.Level))
+			}
 		}
 	}
 	return jobs

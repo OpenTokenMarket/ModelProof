@@ -348,3 +348,13 @@ body.export .wrap { max-width: 980px; }
   .prog-head h2 { font-size: 16px; }
   .verdict { font-size: 18px; }
 }
+
+/* settings */
+.dlg { border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px 18px; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / 22%); }
+.dlg::backdrop { background: rgb(10 12 20 / 38%); backdrop-filter: blur(2px); }
+.dlg h2 { margin: 0 0 18px; font-size: 17px; }
+.dlg-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.dlg-k { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.dlg .fine { margin: 4px 0 0; }
+.dlg-foot { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.dlg-foot .spacer { flex: 1; }

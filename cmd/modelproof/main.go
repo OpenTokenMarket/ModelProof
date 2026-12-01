@@ -52,6 +52,8 @@ func main() {
 		err = makeBaseline(args)
 	case "models":
 		err = models()
+	case "version", "-v", "--version":
+		fmt.Println("ModelProof", version)
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 	default:
@@ -62,6 +64,9 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// version is set at build time (-ldflags "-X main.version=...").
+var version = "dev"
 
 const usage = `ModelProof: does this endpoint serve the model it claims?
 
@@ -89,6 +94,7 @@ func serve(args []string) error {
 		return err
 	}
 	s := web.New(bls)
+	s.Version = version
 	s.HistoryDir = filepath.Join(dataDir(), "reports")
 	ln, url, err := s.Listen(*port)
 	if err != nil {
@@ -228,7 +234,15 @@ func run(args []string) error {
 	} else {
 		close(refDone)
 	}
-	r := &suite.Runner{Client: llm.New(ep), Tier: t, Workers: *workers, Seed: *seed, Dims: dims,
+	bls, err := baseline.Load(*dir)
+	if err != nil {
+		return err
+	}
+	var hard []suite.HardLevel
+	if refEP == nil {
+		hard = report.PickHard(*claim, bls, web.HardLevels)
+	}
+	r := &suite.Runner{Client: llm.New(ep), Tier: t, Workers: *workers, Seed: *seed, Dims: dims, Hard: hard,
 		Progress: func(e suite.Event) {
 			fmt.Fprintf(os.Stderr, "\r%-12s %d/%d   ", e.Phase, e.Done, e.Total)
 			if e.Note != "" {
@@ -245,10 +259,6 @@ func run(args []string) error {
 			return err
 		}
 	}
-	bls, err := baseline.Load(*dir)
-	if err != nil {
-		return err
-	}
 	<-refDone
 	var rep *report.Report
 	if refEP != nil {
@@ -259,7 +269,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		rep = report.BuildAgainst(res, refBl, "对照接口 "+refEP.Model, bls)
+		rep = report.BuildAgainst(res, refBl, bls)
 		rep.RefEndpoint = refEP
 		rs := report.Summarize(refRun)
 		rep.RefSummary = &rs
@@ -268,7 +278,7 @@ func run(args []string) error {
 	}
 	printReport(rep)
 	if *out != "" {
-		page, err := web.HTML(rep)
+		page, err := web.HTML(rep, "zh")
 		if err != nil {
 			return err
 		}

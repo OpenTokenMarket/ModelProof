@@ -3,10 +3,10 @@
 #   packaging/build.sh [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-1.0.0}"
-export PATH="$PATH:/home/robin89/.local/sdk/go/bin"
+VERSION="${1:-0.0.1}"
+export PATH="$PATH:${GOROOT:+$GOROOT/bin}"
 rm -rf dist && mkdir -p dist/win
-LD="-s -w"
+LD="-s -w -X main.version=$VERSION"
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LD -H=windowsgui" -o dist/win/ModelProof.exe ./cmd/modelproof
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LD" -o dist/win/modelproof-cli.exe ./cmd/modelproof
 cp README.md dist/win/
