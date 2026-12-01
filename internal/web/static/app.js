@@ -427,6 +427,8 @@
     show('setup', true);
     history.replaceState(null, '', '#/');
     if (info.app) {
+      // the window's title bar already shows the icon and name
+      document.body.classList.add('app-mode');
       var ping = function () { api('/api/ping', {}).catch(function () {}); };
       ping(); setInterval(ping, 10000);
       document.addEventListener('visibilitychange', ping);

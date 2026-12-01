@@ -556,7 +556,7 @@ func HTML(rep *report.Report) ([]byte, error) {
 		return nil, err
 	}
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ModelProof 报告 · `)
+	b.WriteString(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ModelProof 模型验真 · 报告 · `)
 	b.WriteString(htmlEscape(rep.ClaimedName))
 	b.WriteString(`</title><style>`)
 	b.Write(css)

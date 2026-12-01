@@ -71,9 +71,10 @@
     var s = r.summary || {};
     var ep = (r.run && r.run.endpoint) || {};
     if (opts.export) {
-      var mark = svg('svg', { viewBox: '0 0 32 32' }, [svg('path', { d: 'M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2z', fill: 'var(--primary)' }),
-        svg('path', { d: 'm10 16 4 4 8-8', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })]);
-      el.appendChild(h('div', { class: 'export-head' }, [mark, h('b', { text: 'ModelProof 检测报告' }), h('span', { text: fmtDate(r.created) })]));
+      var mark = svg('svg', { viewBox: '0 0 64 64' }, [svg('rect', { width: 64, height: 64, rx: 15, fill: '#2f5bea' }),
+        svg('path', { d: 'M15 47V18l17 20 17-20v29', fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+        svg('path', { d: 'M24 30.5 32 38 49 18', fill: 'none', stroke: '#6ff0b0', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })]);
+      el.appendChild(h('div', { class: 'export-head' }, [mark, h('b', { text: 'ModelProof 模型验真 · 检测报告' }), h('span', { text: fmtDate(r.created) })]));
     }
 
     // verdict

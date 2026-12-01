@@ -1,4 +1,6 @@
-# ModelProof
+# ModelProof 模型验真
+
+由 OpenTokenMarket 出品。
 
 检测第三方 AI 接口是否掺水、换模型。本机运行，API Key 只发给你测试的地址。
 
@@ -7,7 +9,7 @@ Runs on your computer; the API key goes only to the address under test.
 
 ## 安装
 
-Windows：运行 `ModelProof-Setup-<版本>.exe`（装到当前用户，不需要管理员），桌面和开始菜单会有 ModelProof。
+Windows：运行 `ModelProof-Setup-<版本>.exe`（装到当前用户，不需要管理员），桌面和开始菜单会有「ModelProof 模型验真」。
 也可以用免安装版：解压 `ModelProof-<版本>-windows-portable.zip`，双击 `ModelProof.exe`。
 
 程序在本机 127.0.0.1 起服务，用 Edge/Chrome 的应用窗口打开（没有地址栏）；关掉窗口程序就退出。
