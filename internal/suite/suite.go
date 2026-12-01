@@ -143,16 +143,27 @@ func (c *collector) call(ctx context.Context, req llm.Request) (llm.Result, erro
 }
 
 // short asks for a short answer. A reasoning model can spend the whole small
-// budget thinking and say nothing; then it is asked again with room to
-// finish (its official channel gets the same treatment, so this is fair).
+// budget thinking, shown or hidden, and say nothing; then it is asked again
+// with room to finish (its official channel gets the same treatment, so this
+// is fair).
 func (c *collector) short(ctx context.Context, req llm.Request, minText int) (llm.Result, error) {
 	res, err := c.call(ctx, req)
-	cut := res.FinishReason == "length" || res.FinishReason == "max_tokens"
-	if err == nil && cut && res.Reasoning > 0 && len([]rune(strings.TrimSpace(res.Text))) < minText {
+	if err == nil && cutOff(res) && len([]rune(strings.TrimSpace(res.Text))) < minText {
 		req.MaxTokens = 1500
 		return c.call(ctx, req)
 	}
 	return res, err
+}
+
+func cutOff(res llm.Result) bool {
+	return res.FinishReason == "length" || res.FinishReason == "max_tokens"
+}
+
+// hiddenThinking says whether far more output tokens were billed than the
+// visible answer needs: reasoning that is not streamed.
+func hiddenThinking(res llm.Result) bool {
+	visible := len([]rune(res.Text))/3 + 10
+	return res.Reasoning == 0 && res.CompletionTokens > 2*visible+20
 }
 
 func (c *collector) rate(key string, ok bool) {

@@ -46,6 +46,7 @@ func capabilityJobs(tier Tier, rng *rand.Rand) []job {
 				// Whether the model shows its reasoning is a family trait (and a
 				// reasoning model swapped for a plain one stops showing it).
 				c.rate("fp.reasoning", res.Reasoning > 0)
+				c.rate("fp.hidden_reasoning", hiddenThinking(res))
 				return nil
 			}})
 		}

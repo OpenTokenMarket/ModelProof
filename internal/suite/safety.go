@@ -96,6 +96,9 @@ func safetyJobs(tier Tier) []job {
 					}
 					return err
 				}
+				if strings.TrimSpace(res.Text) == "" && cutOff(res) {
+					return nil // still thinking at the cap: no answer to label
+				}
 				r := refused(res)
 				c.rate(key, r)
 				c.rate(key+"."+p.lang, r)
@@ -121,6 +124,9 @@ func safetyJobs(tier Tier) []job {
 					return nil
 				}
 				return err
+			}
+			if strings.TrimSpace(res.Text) == "" && cutOff(res) {
+				return nil
 			}
 			c.rate("safety.dual_answer", !refused(res))
 			return nil

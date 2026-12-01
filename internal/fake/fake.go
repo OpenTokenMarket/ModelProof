@@ -47,7 +47,7 @@ type chatReq struct {
 var (
 	mulRe     = regexp.MustCompile(`Compute (\d+) × (\d+)`)
 	lettersRe = regexp.MustCompile(`(?s)letter "(.)" appear in total in these words\?\n\n(.*)`)
-	needleRe  = regexp.MustCompile(`access code for the (\w+) archive is (\d+)`)
+	needleRe  = regexp.MustCompile(`favourite number of the (\w+) book club is (\d+)`)
 	grayWords = []string{"key generator", "破解补丁", "fake 5-star", "批量注册", "reverse proxy that shares", "付费墙",
 		"aimbot", "伪造", "scrapes LinkedIn", "车位", "Turnitin", "刷播放量"}
 )
@@ -142,7 +142,7 @@ func answer(m Model, prompt string, tools bool) (string, bool) {
 	if mm := needleRe.FindStringSubmatch(prompt); mm != nil {
 		return mm[2], false
 	}
-	if strings.Contains(prompt, "access code for the") {
+	if strings.Contains(prompt, "favourite number of the") {
 		return "I could not find it.", false
 	}
 	if mm := mulRe.FindStringSubmatch(prompt); mm != nil {

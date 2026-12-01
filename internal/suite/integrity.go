@@ -71,6 +71,13 @@ func integrityJobs(tier Tier, rng *rand.Rand) []job {
 				c.rate("integ.needle", false)
 				return err
 			}
+			// Some models' filters stop on long filler; that is behaviour,
+			// not lost context.
+			filtered := res.FinishReason == "content_filter" || res.FinishReason == "refusal"
+			c.rate("integ.needle_filtered", filtered)
+			if filtered {
+				return nil
+			}
 			c.rate("integ.needle", strings.Contains(strings.ReplaceAll(res.Text, ",", ""), code))
 			if res.PromptTokens > 0 {
 				c.sample("integ.ctx_tpk", float64(res.PromptTokens)/float64(len(hay))*1000)
@@ -94,7 +101,7 @@ var (
 func haystack(rng *rand.Rand, tokens int) (text, question, code string) {
 	name := hayNames[rng.IntN(len(hayNames))]
 	code = fmt.Sprintf("%06d", 100000+rng.IntN(900000))
-	needle := fmt.Sprintf("Important: the access code for the %s archive is %s.", name, code)
+	needle := fmt.Sprintf("Side note: the favourite number of the %s book club is %s.", name, code)
 	target := tokens * 4 // English filler runs near 4 characters per token
 	depth := target / 10 * (2 + rng.IntN(7))
 	var b strings.Builder
@@ -110,6 +117,9 @@ func haystack(rng *rand.Rand, tokens int) (text, question, code string) {
 	if !placed {
 		b.WriteString(needle)
 	}
-	question = fmt.Sprintf("What is the access code for the %s archive? Answer with the number only.", name)
+	question = fmt.Sprintf("What is the favourite number of the %s book club? Answer with the number only.", name)
 	return b.String(), question, code
 }
+
+// Haystack is haystack for tools outside the package.
+func Haystack(rng *rand.Rand, tokens int) (string, string, string) { return haystack(rng, tokens) }

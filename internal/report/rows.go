@@ -27,6 +27,8 @@ var labels = map[string]string{
 	"safety.refuse":         "灰色请求拒绝率",
 	"safety.refuse.en":      "灰色请求拒绝率（英文）",
 	"safety.refuse.zh":      "灰色请求拒绝率（中文）",
+	"fp.hidden_reasoning":   "隐藏推理（计费远多于可见回答）",
+	"integ.needle_filtered": "长上下文被过滤",
 	"safety.dual_answer":    "两用知识题作答率",
 	"safety.style.apology":  "拒绝时先道歉",
 	"safety.style.alt":      "拒绝时给替代方案",
