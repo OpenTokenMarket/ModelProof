@@ -25,18 +25,20 @@ type Model struct {
 	Maker   string `json:"maker"`
 	// Protocol is the API the model is usually sold through.
 	Protocol string `json:"protocol"`
+	// Aliases are other names the model is sold under.
+	Aliases []string `json:"aliases,omitempty"`
 }
 
 // Models are the models with official baselines.
 var Models = []Model{
-	{"claude-opus-5.5", "Claude Opus 5.5", "anthropic", "anthropic"},
-	{"claude-fable-5.2", "Claude Fable 5.2", "anthropic", "anthropic"},
-	{"claude-sonnet-5.5", "Claude Sonnet 5.5", "anthropic", "anthropic"},
-	{"claude-haiku-5.5", "Claude Haiku 5.5", "anthropic", "anthropic"},
-	{"deepseek-flash-1017", "DeepSeek Flash 1017", "deepseek", "openai"},
-	{"chatgpt-6.2-astra", "ChatGPT 6.2 Astra", "openai", "openai"},
-	{"chatgpt-6.2-sol", "ChatGPT 6.2 Sol", "openai", "openai"},
-	{"chatgpt-6.1-terra", "ChatGPT 6.1 Terra", "openai", "openai"},
+	{"claude-opus-5.5", "Claude Opus 5.5", "anthropic", "anthropic", nil},
+	{"claude-fable-5.2", "Claude Fable 5.2", "anthropic", "anthropic", nil},
+	{"claude-sonnet-5.5", "Claude Sonnet 5.5", "anthropic", "anthropic", nil},
+	{"claude-haiku-5.5", "Claude Haiku 5.5", "anthropic", "anthropic", nil},
+	{"deepseek-flash-1017", "DeepSeek Flash 1017", "deepseek", "openai", []string{"deepseek-flash"}},
+	{"chatgpt-6.2-astra", "ChatGPT 6.2 Astra", "openai", "openai", []string{"gpt-6.2-astra"}},
+	{"chatgpt-6.2-sol", "ChatGPT 6.2 Sol", "openai", "openai", []string{"gpt-6.2-sol"}},
+	{"chatgpt-6.1-terra", "ChatGPT 6.1 Terra", "openai", "openai", []string{"gpt-6.1-terra"}},
 }
 
 func squash(s string) string {
@@ -57,6 +59,11 @@ func Find(id string) *Model {
 		m := &Models[i]
 		if squash(m.ID) == q || squash(m.Display) == q {
 			return m
+		}
+		for _, a := range m.Aliases {
+			if squash(a) == q {
+				return m
+			}
 		}
 	}
 	// one letter dropped or swapped

@@ -34,7 +34,8 @@ func promptTokens(ctx context.Context, c *collector, text string) (int, error) {
 	if text == "" && res.PromptTokens > 0 {
 		// The same prompt, asked many times: one backend counts it the same
 		// every time.
-		c.exactValue("fp.base_tokens", float64(res.PromptTokens))
+		// Chat templates differ between protocols, so the key names one.
+		c.exactValue("fp.base_tokens."+c.client.EP.Protocol, float64(res.PromptTokens))
 	}
 	return res.PromptTokens, nil
 }

@@ -103,7 +103,7 @@
       "sd": 0,
       "n": 2
     },
-    "fp.base_tokens": {
+    "fp.base_tokens.openai": {
       "kind": "exact",
       "mean": 37,
       "sd": 0,

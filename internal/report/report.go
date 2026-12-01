@@ -125,7 +125,7 @@ type RunSummary struct {
 // not scored (subsets and aggregates).
 func metricWeight(key string) float64 {
 	switch {
-	case strings.HasPrefix(key, "fp.tok."), key == "fp.base_tokens":
+	case strings.HasPrefix(key, "fp.tok."), strings.HasPrefix(key, "fp.base_tokens."):
 		return 3
 	case key == "fp.tools":
 		return 1
@@ -408,8 +408,9 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	case len(offTok) > 0:
 		r.add("bad", "分词指纹 %d/%d 项与官方不同（%s）：后端不是同一系列模型，或计费用量被改过。", len(offTok), tokCompared, strings.Join(offTok, "，"))
 	}
-	if bt, ok := m["fp.base_tokens"]; ok {
-		if b, ok := bl.Metrics["fp.base_tokens"]; ok && math.Abs(bt.Value-b.Mean) > 1.5 {
+	baseKey := "fp.base_tokens." + run.Endpoint.Protocol
+	if bt, ok := m[baseKey]; ok {
+		if b, ok := bl.Metrics[baseKey]; ok && math.Abs(bt.Value-b.Mean) > 1.5 {
 			if len(offTok) == 0 && tokCompared >= 3 {
 				r.add("bad", "分词器与官方相同，但同一句固定提示的总用量不同（%v，官方 %v）：换成了同系列的另一个模型、模板不同，或被注入了隐藏系统提示。", bt.Value, b.Mean)
 			} else {
