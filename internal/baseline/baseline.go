@@ -108,12 +108,14 @@ type Stat struct {
 
 // Baseline is a model's official profile.
 type Baseline struct {
-	Model    string          `json:"model"`
-	Source   string          `json:"source"`
-	Measured string          `json:"measured"`
-	Runs     int             `json:"runs"`
-	Tiers    []string        `json:"tiers"`
-	Metrics  map[string]Stat `json:"metrics"`
+	Model    string `json:"model"`
+	Source   string `json:"source"`
+	Measured string `json:"measured"`
+	// Updated is when the newest run behind the baseline finished (RFC 3339).
+	Updated string          `json:"updated,omitempty"`
+	Runs    int             `json:"runs"`
+	Tiers   []string        `json:"tiers"`
+	Metrics map[string]Stat `json:"metrics"`
 	// ReportedModels are the model names the official endpoint answered with.
 	ReportedModels []string `json:"reported_models,omitempty"`
 }
@@ -176,10 +178,29 @@ func Aggregate(model, source string, runs []*suite.Run) (*Baseline, error) {
 	if m == nil {
 		return nil, fmt.Errorf("unknown model %q", model)
 	}
+	return AggregateAs(m.ID, source, runs)
+}
+
+// china is the time zone dates are shown in.
+var china = time.FixedZone("CST", 8*3600)
+
+// AggregateAs builds a baseline under any name (a reference endpoint the
+// user trusts, which need not be in the catalogue).
+func AggregateAs(id, source string, runs []*suite.Run) (*Baseline, error) {
 	if len(runs) == 0 {
 		return nil, fmt.Errorf("no runs")
 	}
-	bl := &Baseline{Model: m.ID, Source: source, Measured: time.Now().UTC().Format("2006-01-02"),
+	var newest time.Time
+	for _, r := range runs {
+		if end := r.Started.Add(r.Duration); end.After(newest) {
+			newest = end
+		}
+	}
+	if newest.IsZero() {
+		newest = time.Now()
+	}
+	newest = newest.In(china)
+	bl := &Baseline{Model: id, Source: source, Measured: newest.Format("2006-01-02 15:04"), Updated: newest.Format(time.RFC3339),
 		Runs: len(runs), Metrics: map[string]Stat{}}
 	tiers := map[string]bool{}
 	names := map[string]bool{}

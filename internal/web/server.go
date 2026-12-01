@@ -13,8 +13,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	mrand "math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -188,6 +190,14 @@ type runRequest struct {
 	Tier     string   `json:"tier"`
 	Workers  int      `json:"workers"`
 	Dims     []string `json:"dims"`
+	// Reference is an endpoint the user trusts to serve the real model; the
+	// test endpoint is compared with it instead of a stored baseline.
+	Reference *struct {
+		BaseURL  string `json:"base_url"`
+		Key      string `json:"key"`
+		Model    string `json:"model"`
+		Protocol string `json:"protocol"`
+	} `json:"reference"`
 }
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +212,16 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(req.BaseURL, "http://") && !strings.HasPrefix(req.BaseURL, "https://") {
 		http.Error(w, "base_url 需要以 http:// 或 https:// 开头", http.StatusBadRequest)
 		return
+	}
+	if req.Reference != nil {
+		req.Reference.BaseURL = strings.TrimSpace(req.Reference.BaseURL)
+		req.Reference.Key = strings.TrimSpace(req.Reference.Key)
+		req.Reference.Model = strings.TrimSpace(req.Reference.Model)
+		if !strings.HasPrefix(req.Reference.BaseURL, "http://") && !strings.HasPrefix(req.Reference.BaseURL, "https://") ||
+			req.Reference.Key == "" || req.Reference.Model == "" {
+			http.Error(w, "对照接口需要填写 Base URL、模型 ID 和 API Key", http.StatusBadRequest)
+			return
+		}
 	}
 	if req.Model == "" || req.Key == "" {
 		http.Error(w, "需要填写 model 和 API Key", http.StatusBadRequest)
@@ -242,32 +262,84 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			s.running--
 			s.mu.Unlock()
 		}()
-		ep := llm.Endpoint{BaseURL: req.BaseURL, Key: req.Key, Model: req.Model, Protocol: req.Protocol}
-		if ep.Protocol != llm.OpenAI && ep.Protocol != llm.Anthropic {
-			j.push(func() { j.events = append(j.events, suite.Event{Phase: "detect", Note: "识别接口协议"}) })
-			p, err := llm.Detect(ctx, ep)
-			if err != nil {
-				msg := friendly(err)
-				if ctx.Err() != nil {
-					msg = "已取消"
-				}
-				j.push(func() { j.done, j.err = true, msg })
-				return
-			}
-			ep.Protocol = p
-		}
-		runner := &suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims,
-			Progress: func(e suite.Event) { j.push(func() { j.events = append(j.events, e) }) }}
-		run, err := runner.Run(ctx)
-		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
-			msg := friendly(err)
+		fail := func(msg string) { j.push(func() { j.done, j.err = true, msg }) }
+		failed := func(prefix string, err error) {
+			msg := prefix + friendly(err)
 			if ctx.Err() != nil {
 				msg = "已取消"
 			}
-			j.push(func() { j.done, j.err = true, msg })
+			fail(msg)
+		}
+		ep, err := s.detect(ctx, j, llm.Endpoint{BaseURL: req.BaseURL, Key: req.Key, Model: req.Model, Protocol: req.Protocol}, "")
+		if err != nil {
+			failed("", err)
 			return
 		}
-		rep := report.Build(run, req.Claimed, s.Baselines)
+		var refEP *llm.Endpoint
+		if req.Reference != nil {
+			r, err := s.detect(ctx, j, llm.Endpoint{BaseURL: req.Reference.BaseURL, Key: req.Reference.Key, Model: req.Reference.Model, Protocol: req.Reference.Protocol}, "对照接口：")
+			if err != nil {
+				failed("对照接口：", err)
+				return
+			}
+			refEP = &r
+		}
+		// Both endpoints get the same questions: one seed.
+		seed := mrand.Uint64() | 1
+		var pmu sync.Mutex
+		done, total := map[string]int{}, map[string]int{}
+		progress := func(who string) func(suite.Event) {
+			return func(e suite.Event) {
+				pmu.Lock()
+				done[who], total[who] = e.Done, e.Total
+				d, t := done["t"]+done["r"], total["t"]+total["r"]
+				if refEP != nil && (total["t"] == 0 || total["r"] == 0) {
+					t = 2 * max(total["t"], total["r"])
+				}
+				pmu.Unlock()
+				ev := e
+				ev.Done, ev.Total = d, t
+				if who == "r" {
+					ev.Phase = "reference"
+					if ev.Note != "" {
+						ev.Note = "对照接口：" + ev.Note
+					}
+				}
+				j.push(func() { j.events = append(j.events, ev) })
+			}
+		}
+		var run, refRun *suite.Run
+		var refErr error
+		var wg sync.WaitGroup
+		if refEP != nil {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				refRun, refErr = (&suite.Runner{Client: llm.New(*refEP), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("r")}).Run(ctx)
+			}()
+		}
+		run, err = (&suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("t")}).Run(ctx)
+		wg.Wait()
+		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
+			failed("", err)
+			return
+		}
+		var rep *report.Report
+		if refEP != nil {
+			if refErr != nil && (refRun == nil || refRun.Calls == 0 || ctx.Err() != nil) {
+				failed("对照接口：", refErr)
+				return
+			}
+			refBl, aerr := baseline.AggregateAs(refEP.Model, "你提供的对照接口（"+hostOf(refEP.BaseURL)+"）", []*suite.Run{refRun})
+			if aerr != nil {
+				fail(aerr.Error())
+				return
+			}
+			rep = report.BuildAgainst(run, refBl, "对照接口 "+refEP.Model, s.Baselines)
+			rep.RefEndpoint = refEP
+		} else {
+			rep = report.Build(run, req.Claimed, s.Baselines)
+		}
 		rep.ID = id
 		s.save(rep)
 		j.push(func() {
@@ -284,6 +356,27 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		})
 	}()
 	writeJSON(w, map[string]string{"id": id})
+}
+
+// detect fills in the protocol when the user left it on automatic.
+func (s *Server) detect(ctx context.Context, j *job, ep llm.Endpoint, label string) (llm.Endpoint, error) {
+	if ep.Protocol == llm.OpenAI || ep.Protocol == llm.Anthropic {
+		return ep, nil
+	}
+	j.push(func() { j.events = append(j.events, suite.Event{Phase: "detect", Note: label + "识别接口协议"}) })
+	p, err := llm.Detect(ctx, ep)
+	if err != nil {
+		return ep, err
+	}
+	ep.Protocol = p
+	return ep, nil
+}
+
+func hostOf(u string) string {
+	if p, err := url.Parse(u); err == nil && p.Host != "" {
+		return p.Host
+	}
+	return u
 }
 
 // friendly says what went wrong in words a buyer can act on, followed by
@@ -549,7 +642,7 @@ func (s *Server) ping(w http.ResponseWriter, r *http.Request) {
 func (s *Server) watchIdle() {
 	for range time.Tick(5 * time.Second) {
 		s.mu.Lock()
-		idle := !s.lastPing.IsZero() && time.Since(s.lastPing) > 40*time.Second && s.running == 0
+		idle := !s.lastPing.IsZero() && time.Since(s.lastPing) > 3*time.Minute && s.running == 0
 		s.mu.Unlock()
 		if idle {
 			s.OnIdle()

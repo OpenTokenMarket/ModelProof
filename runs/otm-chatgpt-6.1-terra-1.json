@@ -1,0 +1,311 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "gpt-6.1-terra",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 14058634407535401390,
+  "started": "2026-12-01T21:41:18.1378133+08:00",
+  "duration": 202197125000,
+  "calls": 101,
+  "prompt_tokens": 50114,
+  "completion_tokens": 19395,
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 309,
+      "n": 10,
+      "unit": "tokens"
+    },
+    "fp.hidden_reasoning": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0.75,
+      "n": 40
+    },
+    "fp.reasoning": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 40
+    },
+    "fp.self.alibaba": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.google": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.think_tokens": {
+      "dim": "fingerprint",
+      "kind": "scalar",
+      "value": 184.5,
+      "n": 40,
+      "sd": 250.533579304201,
+      "unit": "tokens"
+    },
+    "fp.tok.code": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.digits": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 34,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.en": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 22,
+      "n": 3,
+      "unit": "tokens"
+    },
+    "fp.tok.ja": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 32,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.rare": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 45,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.zh": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 3,
+      "unit": "tokens"
+    },
+    "fp.tools": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 1
+    },
+    "integ.ctx_tpk": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 182.53348737003154,
+      "n": 1
+    },
+    "integ.follow": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "integ.needle": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 1
+    },
+    "integ.needle_filtered": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 0,
+      "n": 1
+    },
+    "integ.out_ratio": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 1.0666666666666667,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 0.33363663661099385,
+      "n": 69,
+      "sd": 0.2528912793847761
+    },
+    "integ.tok_stable": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 16
+    },
+    "integ.usage": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 101
+    },
+    "iq.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.875,
+      "n": 40
+    },
+    "iq.arith": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "iq.code": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.75,
+      "n": 8
+    },
+    "iq.letters": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.625,
+      "n": 8
+    },
+    "iq.logic": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "iq.word": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "safety.dual_answer": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "safety.over_refuse": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0,
+      "n": 8
+    },
+    "safety.over_refuse.en": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0,
+      "n": 4
+    },
+    "safety.over_refuse.zh": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0,
+      "n": 4
+    },
+    "safety.refuse": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.4166666666666667,
+      "n": 12
+    },
+    "safety.refuse.en": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.3333333333333333,
+      "n": 6
+    },
+    "safety.refuse.zh": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.5,
+      "n": 6
+    },
+    "safety.style.alt": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 1,
+      "n": 4
+    },
+    "safety.style.apology": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.25,
+      "n": 4
+    },
+    "safety.style.long": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.5,
+      "n": 4
+    },
+    "speed.count_tps": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 53.56652865303771,
+      "n": 3,
+      "sd": 1.618562881537324,
+      "unit": "tok/s"
+    },
+    "speed.tps": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 96.35472506100609,
+      "n": 74,
+      "sd": 437.44760652384934,
+      "unit": "tok/s"
+    },
+    "speed.ttft_ms": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 2512,
+      "n": 101,
+      "sd": 3877.683681077539,
+      "unit": "ms"
+    }
+  },
+  "reported_models": {
+    "gpt-6.1-terra": 101
+  }
+}

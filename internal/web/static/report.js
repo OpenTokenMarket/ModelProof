@@ -46,7 +46,7 @@
     setTimeout(function () { fg.setAttribute('stroke-dashoffset', c * (1 - v / 100)); }, 30);
     return h('div', { class: 'ring' }, [
       svg('svg', { viewBox: '0 0 128 128' }, [svg('circle', { cx: 64, cy: 64, r: r, fill: 'none', stroke: 'var(--surface-3)', 'stroke-width': 11 }), fg]),
-      h('div', { class: 'v' }, [h('div', {}, [h('b', { text: score < 0 ? '—' : String(score) }), h('span', { text: score < 0 ? '无官方基线' : '与官方一致度' })])])
+      h('div', { class: 'v' }, [h('div', {}, [h('b', { text: score < 0 ? '—' : String(score) }), h('span', { text: score < 0 ? '无官方基线' : (window.__mpRef ? '与对照一致度' : '与官方一致度') })])])
     ]);
   }
   function card(title, kids, sub) {
@@ -69,11 +69,13 @@
     }
 
     // verdict
+    window.__mpRef = !!r.reference;
     var maker = window.MP ? MP.makerOf(r.claimed) : 'other';
     var meta = h('div', { class: 'meta' }, [
-      h('div', {}, ['所称模型 ', h('b', { text: r.claimed_name }), '　接口模型 ', h('b', { text: ep.model || '—' })]),
+      h('div', {}, [r.reference ? '比较对象 ' : '所称模型 ', h('b', { text: r.claimed_name }), '　接口模型 ', h('b', { text: ep.model || '—' })]),
       h('div', {}, ['地址 ', h('b', { text: ep.base_url || '—' }), ep.protocol ? h('span', { class: 'nowrap', text: '（' + ep.protocol + '）' }) : '']),
-      h('div', { text: r.baseline ? '官方基线：' + r.baseline.source + ' · ' + r.baseline.measured + ' · ' + r.baseline.runs + ' 轮' : '官方基线：暂无，只给出绝对指标' })
+      r.reference && r.ref_endpoint ? h('div', {}, ['对照 ', h('b', { text: r.ref_endpoint.base_url }), ' · ', h('b', { text: r.ref_endpoint.model }), '（同一套题同时测）']) :
+        h('div', { text: r.baseline ? '官方基线：' + r.baseline.source + ' · 更新于 ' + r.baseline.measured + ' · ' + r.baseline.runs + ' 轮' : '官方基线：暂无，只给出绝对指标' })
     ]);
     var legend = r.overall >= 0 ? h('div', { class: 'legend' }, [
       h('span', {}, [h('i', { style: 'background:var(--success)' }), '80 以上：与官方一致']),
@@ -99,8 +101,8 @@
           MP.logo(MP.makerOf(row.m.id)), h('span', { text: row.m.name + (row.m.id === r.claimed ? '（所称）' : '') }), h('div', { class: 'track' }, [i]), val]));
       });
       setTimeout(function () { bars.forEach(function (b) { b[0].style.width = b[1] + '%'; }); }, 40);
-      var simNote = '这个接口和每个官方模型有多像（0–100）。真货应当是所称模型排第一，且分数在 80 以上。';
-      if (!r.baseline) simNote = '所称模型还没有官方基线，下面只能看出它更像哪些已测过的模型。';
+      var simNote = r.reference ? '待测接口和我们实测的每个官方模型有多像（0–100），供参考。' : '这个接口和每个官方模型有多像（0–100）。真货应当是所称模型排第一，且分数在 80 以上。';
+      if (!r.baseline && !r.reference) simNote = '所称模型还没有官方基线，下面只能看出它更像哪些已测过的模型。';
       var sims = r.similar || [];
       if (r.baseline && sims.length > 1 && sims[0].model === r.claimed && sims[0].score - sims[1].score <= 3) simNote += ' 注意：第一名和第二名只差 ' + (sims[0].score - sims[1].score) + ' 分，区分度低。';
       el.appendChild(card('与各官方模型的相似度', [sim], simNote));
@@ -140,7 +142,7 @@
       });
       box.push(h('details', { class: 'grp' }, [
         h('summary', {}, [DIMNAME[dim] || dim, dd ? pill(dd.score) : null, h('span', { class: 'fine', text: list.length + ' 项' })]),
-        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致' }), h('th', { text: '本次' }), h('th', { text: '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
+        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致' }), h('th', { text: '本次' }), h('th', { text: r.reference ? '对照' : '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
       ]));
     });
     if (box.length) el.appendChild(card('全部指标', box, '点开各维度查看每一项与官方的对比。'));

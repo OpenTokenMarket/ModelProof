@@ -65,9 +65,45 @@
         </section>
 
         <section class="card">
-          <h2><span class="step">2</span>卖家声称的模型</h2>
-          <p class="sub">选一个；报告还会给出它和全部官方模型的相似度。</p>
-          <div id="models"></div>
+          <div class="card-head">
+            <h2><span class="step">2</span>和谁比</h2>
+            <div class="seg" id="mode" role="group" aria-label="比较对象">
+              <button type="button" data-v="official" aria-pressed="true">官方基线</button>
+              <button type="button" data-v="reference" aria-pressed="false">我的对照接口</button>
+            </div>
+          </div>
+          <div id="modeOfficial">
+            <p class="sub">选卖家声称的模型，和我们在官方渠道实测的基线比；报告还会给出它和全部官方模型的相似度。</p>
+            <div id="models"></div>
+          </div>
+          <div id="modeRef" class="hidden">
+            <p class="sub">填一个你信得过的接口（比如官方 API）。两边用同一套随机题同时测，直接比较差距；消耗约为两倍。</p>
+            <div class="fields">
+              <div class="field">
+                <label for="refBase">对照 Base URL</label>
+                <input class="input" id="refBase" placeholder="https://api.anthropic.com" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="refModel">对照模型 ID</label>
+                <input class="input" id="refModel" placeholder="claude-opus-5-5" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="refKey">对照 API Key</label>
+                <div class="with-btn">
+                  <input class="input" id="refKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+                  <button type="button" id="refEye" aria-label="显示或隐藏对照 Key" title="显示/隐藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                </div>
+              </div>
+              <div class="field">
+                <label>对照协议</label>
+                <div class="seg full" id="refProto" role="group" aria-label="对照协议">
+                  <button type="button" data-v="auto" aria-pressed="true">自动识别</button>
+                  <button type="button" data-v="openai" aria-pressed="false">OpenAI</button>
+                  <button type="button" data-v="anthropic" aria-pressed="false">Anthropic</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section class="card">

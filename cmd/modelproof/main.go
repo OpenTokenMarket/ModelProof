@@ -149,6 +149,10 @@ func run(args []string) error {
 	jsonOut := fs.String("json", "", "write the raw run (for baselines) here")
 	repOut := fs.String("report-json", "", "write the report JSON here")
 	estimate := fs.Bool("estimate", false, "print the token estimate and stop")
+	refBase := fs.String("ref-base", "", "reference endpoint you trust (compare with it instead of a stored baseline)")
+	refModel := fs.String("ref-model", "", "model ID on the reference endpoint")
+	refProto := fs.String("ref-protocol", "", "reference protocol (default: detect)")
+	refKeyFile := fs.String("ref-key-file", "", "file holding the reference key (or $MODELPROOF_REF_KEY)")
 	dimsFlag := fs.String("dims", "", "dimensions to test, comma-separated (default all): "+strings.Join(suite.AllDims, ","))
 	dir := fs.String("baselines", baselineDir(), "folder of extra baseline files")
 	_ = fs.Parse(args)
@@ -186,6 +190,43 @@ func run(args []string) error {
 		ep.Protocol = p
 		fmt.Fprintln(os.Stderr, "protocol:", p)
 	}
+	var refEP *llm.Endpoint
+	if *refBase != "" {
+		k := os.Getenv("MODELPROOF_REF_KEY")
+		if *refKeyFile != "" {
+			b, err := os.ReadFile(*refKeyFile)
+			if err != nil {
+				return err
+			}
+			k = strings.TrimSpace(string(b))
+		}
+		if k == "" || *refModel == "" {
+			return errors.New("-ref-base needs -ref-model and a key ($MODELPROOF_REF_KEY or -ref-key-file)")
+		}
+		re := llm.Endpoint{BaseURL: *refBase, Key: k, Model: *refModel, Protocol: *refProto}
+		if re.Protocol == "" {
+			p, err := llm.Detect(ctx, re)
+			if err != nil {
+				return fmt.Errorf("cannot reach the reference endpoint: %w", err)
+			}
+			re.Protocol = p
+		}
+		refEP = &re
+		if *seed == 0 {
+			*seed = uint64(time.Now().UnixNano()) | 1
+		}
+	}
+	var refRun *suite.Run
+	var refErr error
+	refDone := make(chan struct{})
+	if refEP != nil {
+		go func() {
+			defer close(refDone)
+			refRun, refErr = (&suite.Runner{Client: llm.New(*refEP), Tier: t, Workers: *workers, Seed: *seed, Dims: dims}).Run(ctx)
+		}()
+	} else {
+		close(refDone)
+	}
 	r := &suite.Runner{Client: llm.New(ep), Tier: t, Workers: *workers, Seed: *seed, Dims: dims,
 		Progress: func(e suite.Event) {
 			fmt.Fprintf(os.Stderr, "\r%-12s %d/%d   ", e.Phase, e.Done, e.Total)
@@ -207,7 +248,21 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	rep := report.Build(res, *claim, bls)
+	<-refDone
+	var rep *report.Report
+	if refEP != nil {
+		if refRun == nil || refRun.Calls == 0 {
+			return fmt.Errorf("reference endpoint failed: %v", refErr)
+		}
+		refBl, err := baseline.AggregateAs(refEP.Model, "reference "+refEP.BaseURL, []*suite.Run{refRun})
+		if err != nil {
+			return err
+		}
+		rep = report.BuildAgainst(res, refBl, "对照接口 "+refEP.Model, bls)
+		rep.RefEndpoint = refEP
+	} else {
+		rep = report.Build(res, *claim, bls)
+	}
 	printReport(rep)
 	if *out != "" {
 		page, err := web.HTML(rep)

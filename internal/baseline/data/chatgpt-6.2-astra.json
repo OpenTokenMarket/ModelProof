@@ -1,0 +1,345 @@
+{
+  "model": "chatgpt-6.2-astra",
+  "source": "OpenTokenMarket 官方自营（gpt-6.2-astra）",
+  "measured": "2026-12-01",
+  "runs": 2,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 309,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.dist.coin": {
+      "kind": "dist",
+      "mean": 0.96875,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "heads": 0.03125,
+        "tails": 0.96875
+      }
+    },
+    "fp.dist.color": {
+      "kind": "dist",
+      "mean": 0.90625,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "blue": 0.90625,
+        "purple": 0.09375
+      }
+    },
+    "fp.dist.fruit": {
+      "kind": "dist",
+      "mean": 0.6875,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "apple": 0.6875,
+        "mango": 0.3125
+      }
+    },
+    "fp.dist.num10zh": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "7": 1
+      }
+    },
+    "fp.dist.num20": {
+      "kind": "dist",
+      "mean": 0.78125,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "13": 0.21875,
+        "14": 0.78125
+      }
+    },
+    "fp.hidden_reasoning": {
+      "kind": "rate",
+      "mean": 0.7,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.think_tokens": {
+      "kind": "scalar",
+      "mean": 114.25,
+      "sd": 9.545941546018392,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 34,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 22,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 32,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 45,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.call_ok": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 354
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 182.2575514490038,
+      "sd": 0.4526210998383535,
+      "n": 2
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 1.2458333333333333,
+      "sd": 0.08838834764831845,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.3592864529528708,
+      "sd": 0.015106795763525133,
+      "n": 2
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 32
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 0.9971751412429378,
+      "sd": 0,
+      "n": 354
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.8875,
+      "sd": 0,
+      "n": 80
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 0.9375,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 0.9375,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 0.625,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 0.25,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 0.6666666666666666,
+      "sd": 0,
+      "n": 15
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 15
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.06666666666666667,
+      "sd": 0,
+      "n": 15
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 50.605310147105406,
+      "sd": 0.19373078575066296,
+      "n": 2
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 55.30097794938941,
+      "sd": 6.258272175589635,
+      "n": 2
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 3900.5,
+      "sd": 325.9762261269984,
+      "n": 2
+    }
+  },
+  "reported_models": [
+    "gpt-6.2-astra"
+  ]
+}

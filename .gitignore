@@ -1,5 +1,9 @@
 /bin/
 /.demo/
 *.exe
-/runs/
+/runs/*.log
+/runs/*.out
+/runs/bad/
+/runs/old/
+/runs/v1/
 /dist/

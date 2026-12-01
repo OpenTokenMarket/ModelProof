@@ -1,0 +1,173 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "claude-haiku-5-5",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 16086458443498359756,
+  "started": "2026-12-01T21:58:36.7843923+08:00",
+  "duration": 28994065800,
+  "calls": 95,
+  "prompt_tokens": 3334,
+  "completion_tokens": 412,
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 18,
+      "n": 6,
+      "unit": "tokens"
+    },
+    "fp.dist.coin": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "heads": 16
+      }
+    },
+    "fp.dist.color": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "blue": 16
+      }
+    },
+    "fp.dist.fruit": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "apple": 16
+      }
+    },
+    "fp.dist.num10zh": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "7": 16
+      }
+    },
+    "fp.dist.num20": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.5,
+      "n": 16,
+      "hist": {
+        "13": 2,
+        "14": 1,
+        "17": 8,
+        "7": 5
+      }
+    },
+    "fp.self.alibaba": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.google": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 51,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.digits": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.en": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 42,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.ja": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 38,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.rare": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 69,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.zh": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 46,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tools": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 1
+    }
+  },
+  "dims": [
+    "fingerprint"
+  ],
+  "reported_models": {
+    "claude-haiku-5-5": 95
+  }
+}

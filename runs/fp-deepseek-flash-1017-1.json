@@ -1,0 +1,175 @@
+{
+  "endpoint": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 17439706147114620952,
+  "started": "2026-12-01T21:53:20.4694222+08:00",
+  "duration": 29177093500,
+  "calls": 177,
+  "prompt_tokens": 8326,
+  "completion_tokens": 3184,
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 37,
+      "n": 6,
+      "unit": "tokens"
+    },
+    "fp.dist.coin": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.75,
+      "n": 16,
+      "hist": {
+        "heads": 12,
+        "tails": 4
+      }
+    },
+    "fp.dist.color": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.9375,
+      "n": 16,
+      "hist": {
+        "blue": 15,
+        "red": 1
+      }
+    },
+    "fp.dist.fruit": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "apple": 16
+      }
+    },
+    "fp.dist.num10zh": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "7": 16
+      }
+    },
+    "fp.dist.num20": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.375,
+      "n": 16,
+      "hist": {
+        "13": 2,
+        "14": 5,
+        "17": 6,
+        "7": 3
+      }
+    },
+    "fp.self.alibaba": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0.5,
+      "n": 2
+    },
+    "fp.self.google": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0.5,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.digits": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 34,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.en": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 22,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.ja": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 27,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.rare": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 39,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tok.zh": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 23,
+      "n": 1,
+      "unit": "tokens"
+    },
+    "fp.tools": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 1
+    }
+  },
+  "dims": [
+    "fingerprint"
+  ],
+  "reported_models": {
+    "deepseek-flash": 177
+  }
+}

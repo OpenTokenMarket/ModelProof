@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"modelproof/internal/baseline"
+	"modelproof/internal/llm"
 	"modelproof/internal/suite"
 )
 
@@ -58,16 +59,23 @@ type Report struct {
 	Verdict     string `json:"verdict"`
 	VerdictText string `json:"verdict_text"`
 	// Conclusion says the verdict in one plain sentence.
-	Conclusion string     `json:"conclusion"`
-	Overall    float64    `json:"overall"` // 0..100, -1 without a baseline
-	Dims       []Dim      `json:"dims"`
-	Findings   []Finding  `json:"findings"`
-	Rows       []Row      `json:"rows"`
-	Similar    []Similar  `json:"similar,omitempty"`
-	Baseline   *BaseInfo  `json:"baseline,omitempty"`
-	Run        *suite.Run `json:"run"`
-	Summary    RunSummary `json:"summary"`
-	Created    time.Time  `json:"created"`
+	Conclusion string    `json:"conclusion"`
+	Overall    float64   `json:"overall"` // 0..100, -1 without a baseline
+	Dims       []Dim     `json:"dims"`
+	Findings   []Finding `json:"findings"`
+	Rows       []Row     `json:"rows"`
+	Similar    []Similar `json:"similar,omitempty"`
+	// Likely is which official model most likely produced the run.
+	Likely []Candidate `json:"likely,omitempty"`
+	// Reference: compared with an endpoint the user gave, not a stored
+	// official baseline.
+	Reference bool `json:"reference,omitempty"`
+	// RefEndpoint is the reference endpoint (never its key).
+	RefEndpoint *llm.Endpoint `json:"ref_endpoint,omitempty"`
+	Baseline    *BaseInfo     `json:"baseline,omitempty"`
+	Run         *suite.Run    `json:"run"`
+	Summary     RunSummary    `json:"summary"`
+	Created     time.Time     `json:"created"`
 }
 
 // Dim is one dimension's score.
@@ -109,6 +117,7 @@ type Similar struct {
 type BaseInfo struct {
 	Source   string `json:"source"`
 	Measured string `json:"measured"`
+	Updated  string `json:"updated,omitempty"`
 	Runs     int    `json:"runs"`
 }
 
@@ -279,12 +288,23 @@ func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseli
 	if m := baseline.Find(claimed); m != nil {
 		r.Claimed, r.ClaimedName = m.ID, m.Display
 	}
+	return r.build(baselines[r.Claimed], baselines)
+}
+
+// BuildAgainst compares a run with a reference endpoint the user trusts,
+// measured in the same session with the same questions.
+func BuildAgainst(run *suite.Run, ref *baseline.Baseline, name string, baselines map[string]*baseline.Baseline) *Report {
+	r := &Report{Claimed: ref.Model, ClaimedName: name, Run: run, Created: time.Now(), Overall: -1, Reference: true}
+	return r.build(ref, baselines)
+}
+
+func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Baseline) *Report {
+	run := r.Run
 	r.Summary = summarize(run)
-	bl := baselines[r.Claimed]
 	var dims map[string]float64
 	var per map[string]float64
 	if bl != nil {
-		r.Baseline = &BaseInfo{Source: bl.Source, Measured: bl.Measured, Runs: bl.Runs}
+		r.Baseline = &BaseInfo{Source: bl.Source, Measured: bl.Measured, Updated: bl.Updated, Runs: bl.Runs}
 		var overall float64
 		dims, overall, per = compare(run, bl)
 		if overall >= 0 {
@@ -339,6 +359,7 @@ func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseli
 		}
 	}
 	sort.SliceStable(r.Similar, func(i, j int) bool { return r.Similar[i].Score > r.Similar[j].Score })
+	r.Likely = identify(run, baselines)
 	r.verdict(bl, dims)
 	return r
 }
@@ -528,7 +549,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			}
 		}
 	}
-	if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed {
+	if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed && !r.Reference {
 		top := r.Similar[0]
 		own := -1.0
 		for _, s := range r.Similar {
@@ -555,6 +576,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	default:
 		r.Verdict = Mismatch
 	}
+	r.identityFindings()
 	if r.Verdict == Match {
 		for _, f := range r.Findings {
 			if f.Level == "bad" {
@@ -564,8 +586,21 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		}
 	}
 	r.VerdictText = verdictText[r.Verdict]
+	if r.Reference {
+		r.VerdictText = map[string]string{Match: "与对照接口一致", Suspect: "存疑：部分指标偏离对照接口",
+			Mismatch: "不一致：与对照接口不是同一个模型", Mixed: verdictText[Mixed]}[r.Verdict]
+	}
 	r.conclude()
 	r.sortFindings()
+	if r.Reference {
+		rep := strings.NewReplacer("官方渠道", "对照接口", "官方", "对照", "所称模型", "对照模型", "所称的", "对照的")
+		for i := range r.Findings {
+			r.Findings[i].Text = rep.Replace(r.Findings[i].Text)
+		}
+		for i := range r.Dims {
+			r.Dims[i].Value = rep.Replace(r.Dims[i].Value)
+		}
+	}
 }
 
 // covered are metrics the findings above already explain.
@@ -622,8 +657,52 @@ func firstPart(s string) string {
 	return s
 }
 
+// identityFindings weighs the identification against the claim.
+func (r *Report) identityFindings() {
+	if len(r.Likely) == 0 || r.Reference {
+		return
+	}
+	top := r.Likely[0]
+	claimed := 0.0
+	for _, c := range r.Likely {
+		if c.Model == r.Claimed {
+			claimed = c.Prob
+		}
+	}
+	switch {
+	case top.Model == r.Claimed && top.Prob >= 0.7:
+		r.add("good", "按能区分模型的特征逐项比对，最可能就是 %s（可能性 %.0f%%）。", top.Name, top.Prob*100)
+	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1:
+		r.add("bad", "按能区分模型的特征逐项比对，最可能是 %s（可能性 %.0f%%），所称的 %s 只有 %.0f%%。", top.Name, top.Prob*100, r.ClaimedName, claimed*100)
+		if r.Verdict == Match || r.Verdict == Suspect {
+			r.Verdict = Mismatch
+		}
+	case claimed < 0.3:
+		r.add("warn", "按能区分模型的特征逐项比对，所称的 %s 可能性只有 %.0f%%，更可能是 %s（%.0f%%）。", r.ClaimedName, claimed*100, top.Name, top.Prob*100)
+		if r.Verdict == Match {
+			r.Verdict = Suspect
+		}
+	}
+}
+
 func (r *Report) conclude() {
 	name := r.ClaimedName
+	if r.Reference {
+		switch r.Verdict {
+		case Match:
+			r.Conclusion = "与你提供的对照接口表现一致：两边很可能是同一个模型。"
+		case Suspect:
+			r.Conclusion = "与对照接口大部分一致，但有指标偏离：可能掺水或降配，建议用「深度」复测。"
+		case Mixed:
+			r.Conclusion = "待测接口在轮换不同的模型：部分请求和对照接口不是同一个模型。"
+		default:
+			r.Conclusion = "与对照接口不一致：很可能不是同一个模型。"
+			if len(r.Likely) > 0 && r.Likely[0].Prob >= 0.5 {
+				r.Conclusion += "待测接口最像官方的 " + r.Likely[0].Name + "。"
+			}
+		}
+		return
+	}
 	switch r.Verdict {
 	case Match:
 		r.Conclusion = "很可能是真的 " + name + "：各项表现与官方渠道一致。"
@@ -631,7 +710,9 @@ func (r *Report) conclude() {
 		r.Conclusion = "存疑：大部分像 " + name + "，但有指标偏离官方，可能掺水或降配。建议用「深度」复测。"
 	case Mismatch:
 		r.Conclusion = "很可能不是 " + name + "。"
-		if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed {
+		if len(r.Likely) > 0 && r.Likely[0].Model != r.Claimed && r.Likely[0].Prob >= 0.5 {
+			r.Conclusion = "很可能不是 " + name + "，而是 " + r.Likely[0].Name + "（或与它同源的模型）。"
+		} else if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed {
 			r.Conclusion = "很可能不是 " + name + "，表现最像 " + r.Similar[0].Name + "。"
 		}
 	case Mixed:

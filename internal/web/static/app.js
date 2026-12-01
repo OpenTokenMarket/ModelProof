@@ -44,8 +44,11 @@
   var state = {
     claimed: saved.claimed || '', tier: saved.tier || 'standard', proto: saved.proto || 'auto', workers: saved.workers || 3,
     dims: Array.isArray(saved.dims) && saved.dims.length ? saved.dims.slice() : DIMS.map(function (d) { return d.id; }),
-    info: null, id: '', view: 'setup', last: null
+    info: null, id: '', view: 'setup', last: null,
+    mode: saved.mode === 'reference' ? 'reference' : 'official', refProto: saved.refProto || 'auto'
   };
+  if (saved.refBase) $('refBase').value = saved.refBase;
+  if (saved.refModel) $('refModel').value = saved.refModel;
   if (saved.base) $('base').value = saved.base;
   if (saved.model) $('model').value = saved.model;
 
@@ -87,14 +90,22 @@
     });
   }
   seg('proto', state.proto, function (v) { state.proto = v; remember(); });
+  seg('refProto', state.refProto, function (v) { state.refProto = v; remember(); });
+  seg('mode', state.mode, function (v) { state.mode = v; applyMode(); remember(); renderSummary(); });
+  function applyMode() {
+    $('modeOfficial').classList.toggle('hidden', state.mode !== 'official');
+    $('modeRef').classList.toggle('hidden', state.mode !== 'reference');
+  }
+  applyMode();
+  $('refEye').onclick = function () { var k = $('refKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
   seg('tier', state.tier, function (v) { state.tier = v; remember(); renderDims(); renderSummary(); });
   seg('workers', state.workers, function (v) { state.workers = +v; remember(); renderDims(); });
 
   $('eye').onclick = function () { var k = $('key'); k.type = k.type === 'password' ? 'text' : 'password'; };
-  ['base', 'model', 'key'].forEach(function (id) {
+  ['base', 'model', 'key', 'refBase', 'refModel', 'refKey'].forEach(function (id) {
     $(id).addEventListener('input', function () { $(id).classList.remove('bad'); if (id === 'base') $('baseErr').classList.add('hidden'); remember(); renderSummary(); });
   });
-  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims, proto: state.proto, workers: state.workers }); }
+  function remember() { store('setup', { base: $('base').value.trim(), model: $('model').value.trim(), claimed: state.claimed, tier: state.tier, dims: state.dims, proto: state.proto, workers: state.workers, mode: state.mode, refBase: $('refBase').value.trim(), refModel: $('refModel').value.trim(), refProto: state.refProto }); }
 
   // ---- models ----
   function renderModels() {
@@ -110,7 +121,7 @@
         b.setAttribute('aria-pressed', String(md.id === state.claimed));
         var t = el('span');
         t.appendChild(el('div', 'nm', md.display));
-        var st = el('div', 'st' + (md.baseline ? '' : ' none')); st.appendChild(el('i')); st.appendChild(document.createTextNode(md.baseline ? '官方基线 ' + md.measured : '暂无官方基线'));
+        var st = el('div', 'st' + (md.baseline ? '' : ' none')); st.appendChild(el('i')); st.appendChild(document.createTextNode(md.baseline ? '基线更新于 ' + md.measured : '暂无官方基线'));
         t.appendChild(st);
         b.appendChild(MP.logo(md.maker)); b.appendChild(t);
         b.onclick = function () { pickModel(md.id); };
@@ -171,21 +182,24 @@
   function renderSummary() {
     var sm = $('sumModel'); sm.textContent = '';
     var md = modelById(state.claimed);
-    sm.appendChild(MP.logo(md ? md.maker : 'other'));
+    var ref = state.mode === 'reference';
+    var refModel = $('refModel').value.trim();
+    sm.appendChild(MP.logo(ref ? MP.makerOf(refModel) : md ? md.maker : 'other'));
     var t = el('div');
-    t.appendChild(el('b', null, md ? md.display : '未选择模型'));
+    t.appendChild(el('b', null, ref ? '对照接口 ' + (refModel || '（未填）') : md ? md.display : '未选择模型'));
     var h = host($('base').value.trim());
     t.appendChild(el('span', null, h ? h + ' · ' + ($('model').value.trim() || state.claimed || '') : '填写接口地址'));
     sm.appendChild(t);
     var tot = { calls: 0, input_tokens: 0, output_tokens: 0, seconds: 0 };
     state.dims.forEach(function (d) { var e = est(d); tot.calls += e.calls; tot.input_tokens += e.input_tokens; tot.output_tokens += e.output_tokens; tot.seconds += e.seconds; });
+    if (ref) { tot.calls *= 2; tot.input_tokens *= 2; tot.output_tokens *= 2; tot.seconds *= 1.2; }
     $('sumDims').textContent = state.dims.length ? state.dims.length + ' / ' + DIMS.length + ' 项' : '未选';
     $('sumCalls').textContent = tot.calls ? tot.calls + ' 次' : '—';
     $('sumIn').textContent = tot.calls ? '约 ' + fmtTok(tot.input_tokens) : '—';
     $('sumOut').textContent = tot.calls ? '最多约 ' + fmtTok(tot.output_tokens) : '—';
     $('sumTime').textContent = tot.calls ? fmtTime(tot.seconds / state.workers) : '—';
     state.total = tot;
-    $('msModel').textContent = md ? md.display : '未选择模型';
+    $('msModel').textContent = ref ? '对照接口 ' + (refModel || '') : md ? md.display : '未选择模型';
     $('msInfo').textContent = tot.calls ? tot.calls + ' 次调用 · ' + fmtTime(tot.seconds / state.workers) : '未选测试项';
   }
 
@@ -199,27 +213,36 @@
     if (!/^https?:\/\/[^\s/]+/i.test(base)) { $('baseErr').textContent = '以 http:// 或 https:// 开头，例如 https://api.example.com/v1'; $('baseErr').classList.remove('hidden'); return fail('Base URL 格式不对', 'base'); }
     if (!key) return fail('请填写 API Key', 'key');
     if (/\s/.test(key)) return fail('API Key 里有空格或换行，请重新复制', 'key');
-    if (!state.claimed) { fail('请选择卖家声称的模型'); $('models').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    var refBody = null;
+    if (state.mode === 'reference') {
+      var rb = $('refBase').value.trim(), rm = $('refModel').value.trim(), rk = $('refKey').value.trim();
+      if (!/^https?:\/\/[^\s/]+/i.test(rb)) return fail('请填写对照接口的 Base URL（以 http:// 或 https:// 开头）', 'refBase');
+      if (!rm) return fail('请填写对照模型 ID', 'refModel');
+      if (!rk) return fail('请填写对照接口的 API Key', 'refKey');
+      refBody = { base_url: rb, model: rm, key: rk, protocol: state.refProto };
+      if (!$('model').value.trim()) return fail('请填写待测接口的模型 ID', 'model');
+    } else if (!state.claimed) { fail('请选择卖家声称的模型'); $('models').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!state.dims.length) return fail('至少选择一个测试项');
     $('start').disabled = true;
-    var body = { base_url: base, key: key, model: model, claimed: state.claimed, protocol: state.proto, tier: state.tier, workers: state.workers, dims: state.dims };
+    var body = { base_url: base, key: key, model: model, claimed: refBody ? '' : state.claimed, protocol: state.proto, tier: state.tier, workers: state.workers, dims: state.dims, reference: refBody };
     api('/api/run', body).then(function (r) { state.id = r.id; startProgress(body); })
       .catch(function (e) { fail(e.message); })
       .then(function () { $('start').disabled = false; });
   };
 
   // ---- progress ----
-  var PHASE_NAME = { detect: '识别接口协议', fingerprint: '指纹', intelligence: '智力', safety: '安全与道德', speed: '速度', integrity: '诚信' };
+  var PHASE_NAME = { reference: '对照接口（同时进行）', detect: '识别接口协议', fingerprint: '指纹', intelligence: '智力', safety: '安全与道德', speed: '速度', integrity: '诚信' };
   function startProgress(body) {
     show('progress');
     var md = modelById(body.claimed);
     var head = $('progHead'); head.textContent = '';
-    head.appendChild(MP.logo(md ? md.maker : 'other'));
-    var t = el('div'); t.appendChild(el('h2', null, '正在检测 ' + (md ? md.display : body.claimed))); t.appendChild(el('p', null, host(body.base_url) + ' · ' + body.model));
+    head.appendChild(MP.logo(body.reference ? MP.makerOf(body.reference.model) : md ? md.maker : 'other'));
+    var t = el('div'); t.appendChild(el('h2', null, body.reference ? '正在对比 ' + body.model + ' 与对照接口' : '正在检测 ' + (md ? md.display : body.claimed))); t.appendChild(el('p', null, host(body.base_url) + ' · ' + body.model));
     head.appendChild(t);
     $('pbar').style.width = '0'; $('pct').textContent = '0%'; $('eta').textContent = '正在连接…'; $('pcount').textContent = '';
     $('plog').textContent = ''; $('plog').classList.add('hidden'); $('cancel').disabled = false; $('cancel').textContent = '取消';
     var order = ['detect'].concat(DIMS.map(function (d) { return d.id; }).filter(function (d) { return body.dims.indexOf(d) >= 0; }));
+    if (body.reference) order.push('reference');
     var count = {}, seen = {}, cur = 'detect', started = Date.now();
     function paint() {
       var ul = $('phases'); ul.textContent = '';
@@ -338,10 +361,13 @@
     if (state.claimed && !modelById(state.claimed)) state.claimed = '';
     renderModels(); renderDims(); renderSummary();
     if (state.claimed) $('model').placeholder = '留空即用 ' + state.claimed;
+    renderSummary();
     show('setup');
     if (info.app) {
       var ping = function () { api('/api/ping', {}).catch(function () {}); };
       ping(); setInterval(ping, 10000);
+      document.addEventListener('visibilitychange', ping);
+      window.addEventListener('focus', ping);
     }
   }).catch(function (e) {
     $('err').textContent = '连不上本地服务（' + e.message + '）。请从 ModelProof 程序打开这个页面。';

@@ -2,7 +2,7 @@
   "model": "claude-haiku-5.5",
   "source": "OpenTokenMarket 官方自营（claude-haiku-5-5）",
   "measured": "2026-12-01",
-  "runs": 2,
+  "runs": 4,
   "tiers": [
     "standard"
   ],
@@ -11,7 +11,55 @@
       "kind": "exact",
       "mean": 18,
       "sd": 0,
-      "n": 2
+      "n": 4
+    },
+    "fp.dist.coin": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "heads": 1
+      }
+    },
+    "fp.dist.color": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "blue": 1
+      }
+    },
+    "fp.dist.fruit": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "apple": 1
+      }
+    },
+    "fp.dist.num10zh": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "7": 1
+      }
+    },
+    "fp.dist.num20": {
+      "kind": "dist",
+      "mean": 0.375,
+      "sd": 0,
+      "n": 32,
+      "dist": {
+        "13": 0.15625,
+        "14": 0.15625,
+        "17": 0.375,
+        "7": 0.3125
+      }
     },
     "fp.hidden_reasoning": {
       "kind": "rate",
@@ -29,49 +77,49 @@
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.anthropic": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.deepseek": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.google": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.meta": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.moonshot": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.openai": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.zhipu": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.think_tokens": {
       "kind": "scalar",
@@ -83,43 +131,43 @@
       "kind": "exact",
       "mean": 51,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.digits": {
       "kind": "exact",
       "mean": 35,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.en": {
       "kind": "exact",
       "mean": 42,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.ja": {
       "kind": "exact",
       "mean": 38,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.rare": {
       "kind": "exact",
       "mean": 69,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.zh": {
       "kind": "exact",
       "mean": 46,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tools": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "integ.ctx_tpk": {
       "kind": "scalar",
