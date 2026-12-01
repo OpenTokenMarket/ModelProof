@@ -8,7 +8,7 @@
 
 Runs on your computer · Answers in minutes · Your key never leaves your machine
 
-[**Download**](https://github.com/dugan-dev/ModelProof/releases/latest) &nbsp;·&nbsp; [中文](README.md)
+[**Download**](https://github.com/OpenTokenMarket/ModelProof/releases/latest) &nbsp;·&nbsp; [中文](README.md)
 
 <sub>Sponsored by <a href="https://opentokenmarket.com">OpenTokenMarket</a></sub>
 

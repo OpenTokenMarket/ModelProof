@@ -8,7 +8,7 @@
 
 本机运行 · 几分钟出结论 · Key 不离开你的电脑
 
-[**下载**](https://github.com/dugan-dev/ModelProof/releases/latest) &nbsp;·&nbsp; [English](README.en.md)
+[**下载**](https://github.com/OpenTokenMarket/ModelProof/releases/latest) &nbsp;·&nbsp; [English](README.en.md)
 
 <sub>由 <a href="https://opentokenmarket.com">OpenTokenMarket</a> 赞助</sub>
 
