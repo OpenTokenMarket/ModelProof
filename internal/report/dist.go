@@ -70,6 +70,12 @@ func distScore(hist map[string]int, base map[string]float64, baseN int) (score, 
 	cats := union(obs, baseCounts)
 	ref := smooth(baseCounts, cats)
 	d := jsd(smooth(obs, cats), ref)
+	if baseN < 200 {
+		// A small reference (one run of the user's own endpoint) has noise of
+		// its own: compare two samples by shuffling the pooled answers.
+		p := permutationP(hist, baseCounts, cats, d)
+		return clamp(p / 0.05), p
+	}
 	// The same divergence for n answers drawn from the official spread.
 	keys := make([]string, 0, len(cats))
 	for k := range cats {
@@ -101,4 +107,48 @@ func distScore(hist map[string]int, base map[string]float64, baseN int) (score, 
 	}
 	pValue = float64(above+1) / float64(sims+1)
 	return clamp(pValue / 0.05), pValue
+}
+
+// permutationP is the share of random splits of the pooled answers whose
+// divergence is at least the observed one.
+func permutationP(hist map[string]int, base map[string]float64, cats map[string]bool, observed float64) float64 {
+	var pool []string
+	n := 0
+	for k, c := range hist {
+		for range c {
+			pool = append(pool, k)
+		}
+		n += c
+	}
+	keys := make([]string, 0, len(base))
+	for k := range base {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for range int(math.Round(base[k])) {
+			pool = append(pool, k)
+		}
+	}
+	sort.Strings(pool[:n])
+	rng := rand.New(rand.NewPCG(uint64(len(pool)), uint64(n)))
+	const sims = 400
+	above := 0
+	a, b := map[string]float64{}, map[string]float64{}
+	for range sims {
+		rng.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+		clear(a)
+		clear(b)
+		for i, k := range pool {
+			if i < n {
+				a[k]++
+			} else {
+				b[k]++
+			}
+		}
+		if jsd(smooth(a, cats), smooth(b, cats)) >= observed-1e-12 {
+			above++
+		}
+	}
+	return float64(above+1) / float64(sims+1)
 }

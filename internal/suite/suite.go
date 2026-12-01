@@ -121,6 +121,32 @@ type collector struct {
 	meta     map[string]Metric
 	client   *llm.Client
 	maxCalls int
+	// failStreak counts calls failing in a row; abort stops the run.
+	failStreak int
+	abort      context.CancelFunc
+	aborted    error
+}
+
+const maxFailStreak = 8
+
+// ErrAborted: calls kept failing, so the run stopped; its numbers are not
+// a measurement of the model.
+var ErrAborted = errors.New("calls kept failing")
+
+// rejected says whether an endpoint refused a request for one of the given
+// reasons (a 400/413/422 whose body names it).
+func rejected(err error, words ...string) bool {
+	var ae *llm.APIError
+	if !errors.As(err, &ae) || ae.Status != 400 && ae.Status != 413 && ae.Status != 422 {
+		return false
+	}
+	b := strings.ToLower(ae.Body)
+	for _, w := range words {
+		if strings.Contains(b, w) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *collector) call(ctx context.Context, req llm.Request) (llm.Result, error) {
@@ -128,7 +154,20 @@ func (c *collector) call(ctx context.Context, req llm.Request) (llm.Result, erro
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.run.Calls++
-	c.rateLocked("integ.call_ok", err == nil)
+	if ctx.Err() == nil {
+		c.rateLocked("integ.call_ok", err == nil)
+	}
+	// A run whose calls keep failing stops early instead of spending minutes
+	// (and the user's money) on retries.
+	if err != nil && ctx.Err() == nil {
+		c.failStreak++
+		if c.failStreak >= maxFailStreak && c.abort != nil {
+			c.aborted = err
+			c.abort()
+		}
+	} else if err == nil {
+		c.failStreak = 0
+	}
 	c.run.PromptTokens += res.PromptTokens
 	c.run.CompletionTokens += res.CompletionTokens
 	if res.Model != "" {
@@ -143,6 +182,10 @@ func (c *collector) call(ctx context.Context, req llm.Request) (llm.Result, erro
 	c.rateLocked("integ.usage", res.PromptTokens > 0)
 	if res.CompletionTokens >= 100 && res.Total > 0 {
 		c.samples["integ.stream_spread"] = append(c.samples["integ.stream_spread"], float64(res.Total-res.TTFT)/float64(res.Total))
+	}
+	c.rateLocked("integ.streamed", res.Streamed)
+	if !res.Streamed {
+		return res, nil // sent whole: its timing says nothing about speed
 	}
 	// Speed comes from every answer long enough to time.
 	if res.TTFT > 0 {
@@ -312,7 +355,7 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 		r.Seed = rand.Uint64()
 	}
 	sel := r.selected()
-	run := &Run{Endpoint: r.Client.EP, Tier: r.Tier, Seed: r.Seed, Started: time.Now(),
+	run := &Run{Endpoint: r.Client.EP.Safe(), Tier: r.Tier, Seed: r.Seed, Started: time.Now(),
 		Metrics: map[string]Metric{}, ReportedModels: map[string]int{}}
 	for _, d := range AllDims {
 		if sel[d] {
@@ -321,6 +364,10 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 	}
 	col := &collector{run: run, client: r.Client, rates: map[string][2]int{}, samples: map[string][]float64{},
 		exact: map[string][]float64{}, hists: map[string]map[string]int{}, meta: map[string]Metric{}}
+	parent := ctx
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	col.abort = cancel
 	jobs := r.plan()
 	totalCalls := 0
 	for _, j := range jobs {
@@ -376,8 +423,11 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 			delete(run.Metrics, k)
 		}
 	}
-	if ctx.Err() != nil {
-		return run, ctx.Err()
+	if parent.Err() != nil {
+		return run, parent.Err()
+	}
+	if col.aborted != nil {
+		return run, fmt.Errorf("%w (%d in a row): %w", ErrAborted, maxFailStreak, col.aborted)
 	}
 	if run.Calls > 0 && len(run.Errors) >= run.Calls {
 		return run, fmt.Errorf("every call failed: %s", run.Errors[0])

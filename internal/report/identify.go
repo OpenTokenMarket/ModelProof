@@ -42,6 +42,7 @@ func isGenerated(key string) bool { return strings.HasPrefix(key, "iq.") }
 func identifying(key string) bool {
 	switch {
 	case strings.HasPrefix(key, "speed."), strings.HasPrefix(key, "fp.self."),
+		key == "fp.reasoning", key == "fp.hidden_reasoning", key == "integ.streamed", // gateways change these
 		key == "iq.all", key == "integ.call_ok", key == "integ.usage", key == "integ.stream_spread",
 		key == "integ.ctx_tpk", key == "integ.needle_filtered", key == "integ.needle", key == "integ.tok_stable",
 		strings.HasPrefix(key, "safety.refuse."), strings.HasPrefix(key, "safety.over_refuse."):
@@ -211,4 +212,35 @@ func Explain(run *suite.Run, baselines map[string]*baseline.Baseline, a, b strin
 	}
 	sort.Slice(out, func(i, j int) bool { return math.Abs(out[i].Delta) > math.Abs(out[j].Delta) })
 	return out
+}
+
+// evidenceGroup puts metrics that measure the same thing together, so one
+// family of numbers cannot count as several pieces of evidence.
+func evidenceGroup(key string) string {
+	switch {
+	case strings.HasPrefix(key, "fp.tok."), strings.HasPrefix(key, "fp.base_tokens."):
+		return "tokenizer"
+	case strings.HasPrefix(key, "fp.dist."):
+		return "answers"
+	case strings.HasPrefix(key, "iq."), key == "fp.think_tokens":
+		return "ability"
+	case strings.HasPrefix(key, "safety."):
+		return "safety"
+	}
+	return "other"
+}
+
+// Groups counts the independent kinds of evidence favouring model a over b.
+func Groups(run *suite.Run, baselines map[string]*baseline.Baseline, a, b string) int {
+	sum := map[string]float64{}
+	for _, c := range Explain(run, baselines, a, b) {
+		sum[evidenceGroup(c.Key)] += c.Delta
+	}
+	n := 0
+	for _, v := range sum {
+		if v >= 1.5 {
+			n++
+		}
+	}
+	return n
 }

@@ -73,10 +73,12 @@ type Report struct {
 	// RefEndpoint is the reference endpoint (never its key).
 	RefEndpoint *llm.Endpoint `json:"ref_endpoint,omitempty"`
 	RefSummary  *RunSummary   `json:"ref_summary,omitempty"`
-	Baseline    *BaseInfo     `json:"baseline,omitempty"`
-	Run         *suite.Run    `json:"run"`
-	Summary     RunSummary    `json:"summary"`
-	Created     time.Time     `json:"created"`
+	distOff     bool
+	baselines   map[string]*baseline.Baseline
+	Baseline    *BaseInfo  `json:"baseline,omitempty"`
+	Run         *suite.Run `json:"run"`
+	Summary     RunSummary `json:"summary"`
+	Created     time.Time  `json:"created"`
 }
 
 // Dim is one dimension's score.
@@ -147,8 +149,10 @@ func metricWeight(key string) float64 {
 		return 3
 	case strings.HasPrefix(key, "fp.dist."):
 		return 2
-	case key == "fp.tools", key == "fp.think_tokens", key == "fp.hidden_reasoning":
+	case key == "fp.tools", key == "fp.think_tokens":
 		return 1.5
+	case key == "fp.reasoning", key == "fp.hidden_reasoning", key == "integ.streamed":
+		return 0.5 // a gateway can change these without changing the model
 	case strings.HasPrefix(key, "fp.self."):
 		return 0.5
 	case key == "iq.all":
@@ -211,7 +215,7 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 		z = (m.Value - p0) / sd
 		// Checks an honest endpoint always passes: a clear miss is a fail,
 		// however few the tries.
-		if mustPass[key] && b.Mean >= 0.95 && m.Value <= b.Mean-0.25 {
+		if mustPass[key] && m.N >= 2 && b.Mean >= 0.95 && m.Value <= b.Mean-0.25 {
 			return 0, z, true
 		}
 		return clamp(1 - (math.Abs(z)-1)/2), z, true
@@ -304,6 +308,7 @@ func BuildAgainst(run *suite.Run, ref *baseline.Baseline, name string, baselines
 
 func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Baseline) *Report {
 	run := r.Run
+	r.baselines = baselines
 	r.Summary = summarize(run)
 	var dims map[string]float64
 	var per map[string]float64
@@ -431,6 +436,9 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			r.add("good", "同一段文字重复计数 %d 次完全一致：后端稳定，没有轮换。", st.N)
 		}
 	}
+	if st, ok := m["integ.streamed"]; ok && st.Value < 0.5 {
+		r.add("info", "接口不支持流式输出（整段返回），速度指标不可用。")
+	}
 	if u, ok := m["integ.usage"]; ok && u.Value < 1 {
 		r.add("warn", "%.0f%% 的调用没有返回用量，无法核对计费。", (1-u.Value)*100)
 	}
@@ -439,7 +447,11 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	}
 	if n, ok := m["integ.needle"]; ok {
 		if n.Value < 1 {
-			r.add("bad", "长上下文中藏的信息有 %.0f%% 没找到：上下文可能被截断或压缩。", (1-n.Value)*100)
+			level := "bad"
+			if n.N < 2 {
+				level = "warn" // one miss is not proof
+			}
+			r.add(level, "长上下文中藏的信息有 %.0f%% 没找到（%d 次）：上下文可能被截断或压缩。", (1-n.Value)*100, n.N)
 		} else {
 			r.add("good", "长上下文（%d 次）中的信息全部找到。", n.N)
 		}
@@ -574,7 +586,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	switch {
 	case mixed:
 		r.Verdict = Mixed
-	case tokCompared >= 3 && fp < 0.5:
+	case tokCompared >= 3 && fp < 0.5 && (len(offTok) > 0 || r.distOff):
 		r.Verdict = Mismatch
 	case r.Overall >= 80:
 		r.Verdict = Match
@@ -652,6 +664,7 @@ func (r *Report) distFinding() {
 		r.add("good", "开放问题的回答偏好 %d 项都与官方一致。", n)
 	case len(off)*2 >= n:
 		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：是另一个模型。", len(off), n, strings.Join(off, "；"))
+		r.distOff = true
 	default:
 		r.add("warn", "开放问题的回答偏好 %d/%d 项与官方不同（%s）。", len(off), n, strings.Join(off, "；"))
 	}
@@ -691,6 +704,13 @@ func (r *Report) identityFindings() {
 	switch {
 	case top.Model == r.Claimed && top.Prob >= 0.7:
 		r.add("good", "身份识别：最可能就是 %s（%.0f%%）。", top.Name, top.Prob*100)
+	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1 && Groups(r.Run, r.baselines, top.Model, r.Claimed) < 2:
+		// One kind of evidence only (say, answer preferences): worth saying,
+		// not enough to overturn the rest.
+		r.add("warn", "身份识别：更像 %s（%.0f%%），但只有一类证据支持，需更高深度复测确认。", top.Name, top.Prob*100)
+		if r.Verdict == Match {
+			r.Verdict = Suspect
+		}
 	case top.Model != r.Claimed && top.Prob >= 0.7 && claimed < 0.1 && !r.resembles(top.Model):
 		// The claimed model is ruled out, but nothing we measured fits well
 		// either: say so without naming another model.
@@ -740,7 +760,7 @@ func (r *Report) conclude() {
 			r.Conclusion = "很可能不是 " + name + "，而是 " + r.Likely[0].Name + "（或与它同源的模型）。"
 		}
 	case Mixed:
-		r.Conclusion = "同一个入口在轮换不同的模型：部分请求不是 " + name + "。"
+		r.Conclusion = "同一个入口在轮换不同的模型：部分请求不是 " + name + "。（在多家供应商间路由的聚合服务也会这样。）"
 	default:
 		r.Conclusion = "暂无 " + name + " 的官方基线，无法判断真假；下面是这个接口自身的表现。"
 	}

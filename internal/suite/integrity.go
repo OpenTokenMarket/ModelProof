@@ -59,7 +59,7 @@ func integrityJobs(tier Tier, rng *rand.Rand) []job {
 	var sizes []int
 	switch tier {
 	case Standard:
-		sizes = []int{16000}
+		sizes = []int{16000, 16000}
 	case Deep:
 		sizes = []int{16000, 16000, 100000, 100000}
 	}
@@ -68,6 +68,10 @@ func integrityJobs(tier Tier, rng *rand.Rand) []job {
 		jobs = append(jobs, job{phase: "integrity", in: size, out: 10, secs: 5 + float64(size)/2500, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{Messages: user(hay + "\n\n" + q), MaxTokens: 40}, 6)
 			if err != nil {
+				if rejected(err, "context", "too long", "maximum", "token", "length") {
+					c.rate("integ.needle", false) // a shorter context than claimed
+					return nil
+				}
 				return err
 			}
 			// Some models' filters stop on long filler; that is behaviour,

@@ -11,8 +11,10 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	mrand "math/rand/v2"
 	"net"
 	"net/http"
@@ -258,9 +260,19 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer cancel()
 		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("run %s panicked: %v", id, p)
+				j.push(func() { j.done, j.err = true, "程序内部错误，请重试；问题持续请反馈。" })
+			}
 			s.mu.Lock()
 			s.running--
 			s.mu.Unlock()
+			// Forget the job (the report stays in history) after a day.
+			time.AfterFunc(24*time.Hour, func() {
+				s.mu.Lock()
+				delete(s.jobs, id)
+				s.mu.Unlock()
+			})
 		}()
 		fail := func(msg string) { j.push(func() { j.done, j.err = true, msg }) }
 		failed := func(prefix string, err error) {
@@ -311,25 +323,41 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		var run, refRun *suite.Run
 		var refErr error
 		var wg sync.WaitGroup
+		// One side failing for good stops the other (it would only spend).
+		runCtx, stopBoth := context.WithCancel(ctx)
+		defer stopBoth()
+		fatal := func(r *suite.Run, e error) bool {
+			return e != nil && (r == nil || r.Calls == 0 || errors.Is(e, suite.ErrAborted))
+		}
 		if refEP != nil {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				refRun, refErr = (&suite.Runner{Client: llm.New(*refEP), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("r")}).Run(ctx)
+				refRun, refErr = (&suite.Runner{Client: llm.New(*refEP), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("r")}).Run(runCtx)
+				if fatal(refRun, refErr) {
+					stopBoth()
+				}
 			}()
 		}
-		run, err = (&suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("t")}).Run(ctx)
+		run, err = (&suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims, Seed: seed, Progress: progress("t")}).Run(runCtx)
+		if fatal(run, err) {
+			stopBoth()
+		}
 		wg.Wait()
-		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
+		switch {
+		case fatal(run, err) && !errors.Is(err, context.Canceled):
+			failed("", err)
+			return
+		case refEP != nil && fatal(refRun, refErr) && !errors.Is(refErr, context.Canceled):
+			failed("对照接口：", refErr)
+			return
+		case fatal(run, err) || ctx.Err() != nil:
 			failed("", err)
 			return
 		}
 		var rep *report.Report
 		if refEP != nil {
-			if refErr != nil && (refRun == nil || refRun.Calls == 0 || ctx.Err() != nil) {
-				failed("对照接口：", refErr)
-				return
-			}
+
 			refBl, aerr := baseline.AggregateAs(refEP.Model, "你提供的对照接口（"+hostOf(refEP.BaseURL)+"）", []*suite.Run{refRun})
 			if aerr != nil {
 				fail(aerr.Error())
@@ -349,12 +377,6 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				j.err = trimErr(err)
 			}
-		})
-		// Forget the job (and the report) after a day.
-		time.AfterFunc(24*time.Hour, func() {
-			s.mu.Lock()
-			delete(s.jobs, id)
-			s.mu.Unlock()
 		})
 	}()
 	writeJSON(w, map[string]string{"id": id})
@@ -388,19 +410,27 @@ func friendly(err error) string {
 	low := strings.ToLower(m)
 	var hint string
 	switch {
+	case strings.Contains(m, "not a model answer"):
+		hint = "这个地址返回的不是模型回答（像是网页或登录页）：检查 Base URL。"
+	case strings.Contains(m, "HTTP 402") || strings.Contains(low, "insufficient") || strings.Contains(low, "quota") || strings.Contains(low, "balance"):
+		hint = "账户余额或额度不足。"
 	case strings.Contains(m, "HTTP 401") || strings.Contains(m, "HTTP 403"):
 		hint = "API Key 无效或没有权限，检查 Key 是否复制完整、是否还有余额。"
 	case strings.Contains(m, "HTTP 404"):
 		hint = "地址找不到接口：检查 Base URL（很多接口需要以 /v1 结尾）。"
 	case strings.Contains(low, "model") && (strings.Contains(m, "HTTP 400") || strings.Contains(m, "HTTP 422")):
 		hint = "接口不认识这个模型 ID，检查「模型 ID」是否和卖家给的一致。"
+	case strings.Contains(m, "HTTP 502") || strings.Contains(m, "HTTP 503") || strings.Contains(m, "HTTP 500") || strings.Contains(low, "upstream"):
+		hint = "接口的上游出错：卖家那边的渠道暂时不可用，稍后再试。"
+	case strings.Contains(m, "calls kept failing"):
+		hint = "调用接连失败，检测已停止。"
 	case strings.Contains(m, "HTTP 429"):
 		hint = "接口一直限流（已自动重试）：把「高级 → 同时发起的调用」调成 1，或稍后再测。"
 	case strings.Contains(m, "HTTP 402") || strings.Contains(low, "insufficient") || strings.Contains(low, "quota") || strings.Contains(low, "balance"):
 		hint = "账户余额或额度不足。"
 	case strings.Contains(low, "connection refused") || strings.Contains(low, "no such host") || strings.Contains(low, "timeout") ||
 		strings.Contains(low, "deadline") || strings.Contains(low, "tls") || strings.Contains(low, "eof"):
-		hint = "连不上这个地址：检查 Base URL 和网络；需要代理的地址请先打开系统代理。"
+		hint = "连不上这个地址：检查 Base URL 和网络。需要代理时，先开好代理软件（ModelProof 会用系统代理或 HTTPS_PROXY）。"
 	case strings.Contains(m, "every call failed"):
 		hint = "所有调用都失败了。"
 	default:
@@ -485,7 +515,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such report", http.StatusNotFound)
 		return
 	}
-	name := fmt.Sprintf("modelproof-%s-%s", rep.Claimed, rep.Created.Format("20060102-1504"))
+	name := fmt.Sprintf("modelproof-%s-%s", fileSafe(rep.Claimed), rep.Created.Format("20060102-1504"))
 	if r.URL.Query().Get("format") == "json" {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
 		w.Header().Set("Content-Type", "application/json")
@@ -651,4 +681,18 @@ func (s *Server) watchIdle() {
 			return
 		}
 	}
+}
+
+// fileSafe keeps letters, digits, dot and dash for a download name.
+func fileSafe(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "report"
+	}
+	return b.String()
 }

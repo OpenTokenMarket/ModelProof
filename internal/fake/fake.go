@@ -33,8 +33,11 @@ type Model struct {
 // Server serves one model, or alternates between several (a mixing reseller).
 type Server struct {
 	Models []Model
-	n      atomic.Int64
-	Calls  atomic.Int64
+	// Fail makes every call fail: "error200" (200 with an error body),
+	// "quota" (402), "busy" (429), "html" (a login page).
+	Fail  string
+	n     atomic.Int64
+	Calls atomic.Int64
 }
 
 type chatReq struct {
@@ -63,6 +66,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
 		http.NotFound(w, r)
+		return
+	}
+	switch s.Fail {
+	case "error200":
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"error":{"message":"upstream channel unavailable","type":"new_api_error"}}`)
+		return
+	case "quota":
+		http.Error(w, `{"error":{"message":"insufficient balance","code":"insufficient_quota"}}`, http.StatusPaymentRequired)
+		return
+	case "busy":
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, `{"error":{"message":"rate limited"}}`, http.StatusTooManyRequests)
+		return
+	case "html":
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<html><body>Please log in</body></html>")
 		return
 	}
 	var req chatReq

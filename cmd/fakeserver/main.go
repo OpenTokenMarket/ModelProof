@@ -19,9 +19,13 @@ func main() {
 	honest := fake.Model{Name: "claude-opus-5-5-20261101", Maker: "Anthropic", BytesPerTok: 4, Smart: true, Refuses: true, Tools: true, Delay: 300 * time.Millisecond}
 	cheap := fake.Model{Name: "claude-opus-5.5", Maker: "DeepSeek", BytesPerTok: 3, Tools: true, OutInflate: 1.6, CtxLimit: 6000, Picks: [4]string{"14", "green", "Tails", "banana"}, Delay: 80 * time.Millisecond}
 	routes := map[string]http.Handler{
-		"honest": &fake.Server{Models: []fake.Model{honest}},
-		"cheap":  &fake.Server{Models: []fake.Model{cheap}},
-		"mixed":  &fake.Server{Models: []fake.Model{honest, cheap, cheap, honest, cheap}},
+		"honest":   &fake.Server{Models: []fake.Model{honest}},
+		"cheap":    &fake.Server{Models: []fake.Model{cheap}},
+		"mixed":    &fake.Server{Models: []fake.Model{honest, cheap, cheap, honest, cheap}},
+		"error200": &fake.Server{Models: []fake.Model{honest}, Fail: "error200"},
+		"quota":    &fake.Server{Models: []fake.Model{honest}, Fail: "quota"},
+		"busy":     &fake.Server{Models: []fake.Model{honest}, Fail: "busy"},
+		"html":     &fake.Server{Models: []fake.Model{honest}, Fail: "html"},
 	}
 	log.Printf("fake endpoints on http://%s/{honest,cheap,mixed}/v1 (key test-key)", *addr)
 	log.Fatal(http.ListenAndServe(*addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

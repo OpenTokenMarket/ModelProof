@@ -39,6 +39,7 @@ func main() {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
+	useSystemProxy()
 	var err error
 	switch cmd {
 	case "app":
@@ -236,7 +237,7 @@ func run(args []string) error {
 		}}
 	res, runErr := r.Run(ctx)
 	fmt.Fprintln(os.Stderr)
-	if res == nil {
+	if res == nil || errors.Is(runErr, suite.ErrAborted) {
 		return runErr
 	}
 	if *jsonOut != "" {

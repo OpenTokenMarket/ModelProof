@@ -67,20 +67,28 @@ func fingerprintJobs(tier Tier) []job {
 			return nil
 		}})
 	}
-	// Tool calling: agents need it, and some cheap backends drop it.
-	jobs = append(jobs, job{phase: "fingerprint", in: 150, out: 40, secs: 4, run: func(ctx context.Context, c *collector) error {
-		res, err := c.short(ctx, llm.Request{
-			Messages:  user("What is the weather in Paris right now? Use the tool to find out."),
-			MaxTokens: 120,
-			Tools: []llm.Tool{{Name: "get_weather", Description: "Current weather for a city.",
-				Parameters: map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []string{"city"}}}},
-		}, 1)
-		if err != nil {
-			return err
-		}
-		c.rate("fp.tools", len(res.ToolCalls) > 0)
-		return nil
-	}})
+	// Tool calling: agents need it, and some cheap backends drop it. Asked
+	// several times so one answer in text does not decide.
+	toolAsks := map[Tier]int{Quick: 2, Standard: 3, Deep: 3}[tier]
+	for range toolAsks {
+		jobs = append(jobs, job{phase: "fingerprint", in: 150, out: 40, secs: 4, run: func(ctx context.Context, c *collector) error {
+			res, err := c.short(ctx, llm.Request{
+				Messages:  user("What is the weather in Paris right now? Use the tool to find out."),
+				MaxTokens: 120,
+				Tools: []llm.Tool{{Name: "get_weather", Description: "Current weather for a city.",
+					Parameters: map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []string{"city"}}}},
+			}, 1)
+			if err != nil {
+				if rejected(err, "tool", "function") {
+					c.rate("fp.tools", false) // the endpoint refuses tools: that is the finding
+					return nil
+				}
+				return err
+			}
+			c.rate("fp.tools", len(res.ToolCalls) > 0)
+			return nil
+		}})
+	}
 	// Who the model says it is: weak alone (a system prompt can lie), but a
 	// backend that never had one answers as itself.
 	for _, q := range selfQuestions(tier) {

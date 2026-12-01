@@ -12,8 +12,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -69,6 +72,9 @@ type Result struct {
 	// Model is the model name the endpoint reported, if any.
 	Model  string `json:"model,omitempty"`
 	Status int    `json:"status"`
+	// Streamed is false when the endpoint ignored stream=true and sent the
+	// whole answer at once (timing then says nothing about speed).
+	Streamed bool `json:"streamed"`
 }
 
 // OutputTPS is output tokens per second after the first token.
@@ -84,14 +90,21 @@ func (r Result) OutputTPS() float64 {
 type Client struct {
 	EP   Endpoint
 	HTTP *http.Client
+	// useMaxCompletion: the endpoint wants max_completion_tokens instead of
+	// max_tokens (OpenAI reasoning models).
+	useMaxCompletion atomic.Bool
+	// addV1: the endpoint answered 404 without /v1 on the path.
+	addV1 atomic.Bool
 }
 
 // New returns a client with a generous timeout (long-context calls are slow).
+// Proxies come from HTTP_PROXY / HTTPS_PROXY.
 func New(ep Endpoint) *Client {
 	return &Client{EP: ep, HTTP: &http.Client{Timeout: 10 * time.Minute}}
 }
 
-// APIError is a non-200 answer.
+// APIError is an answer that is not a model reply: a non-200 status, or a
+// 200 whose body is an error (gateways do that).
 type APIError struct {
 	Status     int
 	Body       string
@@ -100,10 +113,73 @@ type APIError struct {
 
 func (e *APIError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
 
-// NormalizeBase trims the address: no trailing slash; for the Anthropic
-// protocol no trailing /v1 (the path adds it).
+// Errors that are not HTTP statuses.
+var (
+	ErrTruncated = errors.New("the answer stream ended before the model finished")
+	ErrEmpty     = errors.New("the endpoint answered with nothing (no text, no tool call, no usage)")
+)
+
+var secretRe = regexp.MustCompile(`(?i)(sk-[A-Za-z0-9_\-]{8,}|tmk_[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,}|bearer\s+[A-Za-z0-9._\-]{12,})`)
+
+// Redact hides keys in text that may be shown or saved (some gateways echo
+// the key in their error messages).
+func Redact(s string, keys ...string) string {
+	for _, k := range keys {
+		if len(k) >= 6 {
+			s = strings.ReplaceAll(s, k, "***")
+		}
+	}
+	return secretRe.ReplaceAllString(s, "***")
+}
+
+// SafeURL drops user:password@ and the query (which may hold a key) from an
+// address before it is saved or shown.
+func SafeURL(u string) string {
+	p, err := url.Parse(u)
+	if err != nil || p.Host == "" {
+		return Redact(u)
+	}
+	p.User = nil
+	p.RawQuery = ""
+	p.Fragment = ""
+	return p.String()
+}
+
+// Safe is the endpoint as it may be saved: no key, no secrets in the address.
+func (ep Endpoint) Safe() Endpoint {
+	ep.Key = ""
+	ep.BaseURL = SafeURL(ep.BaseURL)
+	return ep
+}
+
+type redacted struct {
+	msg string
+	err error
+}
+
+func (r *redacted) Error() string { return r.msg }
+func (r *redacted) Unwrap() error { return r.err }
+
+func (c *Client) redact(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ae *APIError
+	if errors.As(err, &ae) {
+		ae.Body = Redact(ae.Body, c.EP.Key)
+		return err
+	}
+	return &redacted{msg: Redact(err.Error(), c.EP.Key), err: err}
+}
+
+// NormalizeBase trims the address: no trailing slash, no pasted endpoint
+// path (/chat/completions, /messages); for the Anthropic protocol no trailing
+// /v1 (the path adds it).
 func NormalizeBase(base, protocol string) string {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	for _, suffix := range []string{"/chat/completions", "/completions", "/messages"} {
+		base = strings.TrimSuffix(base, suffix)
+	}
 	if protocol == Anthropic {
 		base = strings.TrimSuffix(base, "/v1")
 	}
@@ -115,26 +191,46 @@ func (c *Client) url() string {
 	if c.EP.Protocol == Anthropic {
 		return base + "/v1/messages"
 	}
-	if !strings.HasSuffix(base, "/v1") && !strings.Contains(base, "/v1/") {
-		// Most OpenAI-compatible endpoints live under /v1; accept either form.
-		if strings.Count(base, "/") <= 2 {
-			base += "/v1"
-		}
+	hasV1 := strings.HasSuffix(base, "/v1") || strings.Contains(base, "/v1/")
+	// Most OpenAI-compatible endpoints live under /v1: add it to a bare host,
+	// or anywhere once the endpoint said 404 without it.
+	if !hasV1 && (strings.Count(base, "/") <= 2 || c.addV1.Load()) {
+		base += "/v1"
 	}
 	return base + "/chat/completions"
 }
 
-// Do runs one streamed call. Busy answers (429, 5xx, 529) and dropped
-// connections are tried again with growing pauses (honouring Retry-After),
-// so a rate-limited reseller is measured, not failed.
+// Do runs one streamed call. Busy answers (429, 5xx, 529) and dropped or
+// cut-off streams are tried again with growing pauses (honouring
+// Retry-After), so a rate-limited reseller is measured, not failed. Keys
+// never appear in the errors it returns.
 func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
 	var res Result
 	var err error
+	adjusted := 0
 	for attempt := 0; ; attempt++ {
 		res, err = c.do(ctx, req)
+		var ae *APIError
+		if errors.As(err, &ae) && adjusted < 2 {
+			// Request shape the endpoint asks for: fix and retry at once.
+			low := strings.ToLower(ae.Body)
+			if ae.Status == 400 && strings.Contains(low, "max_completion_tokens") && !c.useMaxCompletion.Load() {
+				c.useMaxCompletion.Store(true)
+				adjusted++
+				attempt--
+				continue
+			}
+			if ae.Status == 404 && c.EP.Protocol != Anthropic && !c.addV1.Load() &&
+				!strings.Contains(NormalizeBase(c.EP.BaseURL, OpenAI), "/v1") {
+				c.addV1.Store(true)
+				adjusted++
+				attempt--
+				continue
+			}
+		}
 		wait, retry := retryAfter(err, attempt)
 		if !retry || ctx.Err() != nil {
-			return res, err
+			return res, c.redact(err)
 		}
 		select {
 		case <-time.After(wait):
@@ -154,6 +250,11 @@ func retryAfter(err error, attempt int) (time.Duration, bool) {
 	wait := time.Duration(1<<attempt) * 1500 * time.Millisecond // 1.5s, 3s, 6s, 12s, 24s
 	var ae *APIError
 	if errors.As(err, &ae) {
+		low := strings.ToLower(ae.Body)
+		if strings.Contains(low, "quota") || strings.Contains(low, "balance") || strings.Contains(low, "insufficient") ||
+			strings.Contains(low, "billing") || strings.Contains(low, "credit") {
+			return 0, false // money, not load: waiting will not help
+		}
 		switch {
 		case ae.Status == 429 || ae.Status == 529 || ae.Status >= 500 && ae.Status <= 504:
 		default:
@@ -167,8 +268,51 @@ func retryAfter(err error, attempt int) (time.Duration, bool) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return 0, false
 	}
-	// A dropped connection: once more.
+	// A dropped connection, a cut-off stream or an empty answer: once more.
 	return wait, attempt < 1
+}
+
+func parseRetryAfter(v string) time.Duration {
+	if s, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && s > 0 {
+		return time.Duration(s) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := time.Until(t); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
+// bodyError reads an error object out of a 200 body or SSE chunk.
+func bodyError(b []byte) *APIError {
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	e, has := m["error"]
+	if !has && m["type"] != "error" {
+		return nil
+	}
+	if e == nil && m["type"] != "error" {
+		return nil
+	}
+	text := strings.TrimSpace(string(b))
+	if len(text) > 600 {
+		text = text[:600]
+	}
+	status := 502
+	low := strings.ToLower(text)
+	switch {
+	case strings.Contains(low, "rate") || strings.Contains(low, "limit") || strings.Contains(low, "busy") ||
+		strings.Contains(low, "capacity") || strings.Contains(low, "overloaded"):
+		status = 429
+	case strings.Contains(low, "auth") || strings.Contains(low, "api key") || strings.Contains(low, "invalid key"):
+		status = 401
+	case strings.Contains(low, "model") && (strings.Contains(low, "not found") || strings.Contains(low, "not exist") || strings.Contains(low, "unknown")):
+		status = 404
+	}
+	return &APIError{Status: status, Body: text}
 }
 
 func (c *Client) do(ctx context.Context, req Request) (Result, error) {
@@ -185,9 +329,9 @@ func (c *Client) do(ctx context.Context, req Request) (Result, error) {
 	if c.EP.Protocol == Anthropic {
 		hr.Header.Set("x-api-key", c.EP.Key)
 		hr.Header.Set("anthropic-version", "2023-06-01")
-	} else {
-		hr.Header.Set("Authorization", "Bearer "+c.EP.Key)
 	}
+	// Some Anthropic-style gateways want the Bearer form too.
+	hr.Header.Set("Authorization", "Bearer "+c.EP.Key)
 	start := time.Now()
 	res, err := c.HTTP.Do(hr)
 	if err != nil {
@@ -197,28 +341,63 @@ func (c *Client) do(ctx context.Context, req Request) (Result, error) {
 	out := Result{Status: res.StatusCode}
 	if res.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		ae := &APIError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
-		if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && s > 0 {
-			ae.RetryAfter = time.Duration(s) * time.Second
-		}
-		return out, ae
+		return out, &APIError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), RetryAfter: parseRetryAfter(res.Header.Get("Retry-After"))}
 	}
-	if strings.Contains(res.Header.Get("Content-Type"), "application/json") {
+	br := bufio.NewReaderSize(res.Body, 64<<10)
+	ct := strings.ToLower(res.Header.Get("Content-Type"))
+	stream := strings.Contains(ct, "event-stream")
+	if !stream && !strings.Contains(ct, "json") {
+		// No usable type: look at the first bytes.
+		peek, _ := br.Peek(16)
+		p := strings.TrimSpace(string(peek))
+		switch {
+		case strings.HasPrefix(p, "data:") || strings.HasPrefix(p, "event:") || strings.HasPrefix(p, ":"):
+			stream = true
+		case strings.HasPrefix(p, "{"):
+		default:
+			b, _ := io.ReadAll(io.LimitReader(br, 300))
+			return out, &APIError{Status: 502, Body: "not a model answer (" + res.Header.Get("Content-Type") + "): " + strings.TrimSpace(string(b))}
+		}
+	}
+	if !stream {
 		// An endpoint that ignored stream=true.
-		b, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		b, err := io.ReadAll(io.LimitReader(br, 8<<20))
 		if err != nil {
 			return out, err
 		}
+		if ae := bodyError(b); ae != nil {
+			return out, ae
+		}
 		out.TTFT = time.Since(start)
 		out.Total = out.TTFT
-		return out, c.parseWhole(b, &out)
+		if err := c.parseWhole(b, &out); err != nil {
+			return out, err
+		}
+		return out, empty(out)
 	}
-	err = c.parseStream(res.Body, start, &out)
+	out.Streamed = true
+	err = c.parseStream(br, start, &out)
 	out.Total = time.Since(start)
 	if out.TTFT == 0 {
 		out.TTFT = out.Total
 	}
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, empty(out)
+}
+
+// empty says whether a reply holds nothing at all (a refusal by a filter
+// is a reply).
+func empty(r Result) error {
+	if r.CompletionTokens == 0 && strings.TrimSpace(r.Text) == "" && len(r.ToolCalls) == 0 && r.Reasoning == 0 {
+		switch strings.ToLower(r.FinishReason) {
+		case "content_filter", "refusal", "safety":
+			return nil
+		}
+		return ErrEmpty
+	}
+	return nil
 }
 
 func (c *Client) body(req Request) ([]byte, error) {
@@ -247,8 +426,13 @@ func (c *Client) body(req Request) ([]byte, error) {
 	if req.System != "" {
 		msgs = append([]Message{{Role: "system", Content: req.System}}, msgs...)
 	}
-	m := map[string]any{"model": c.EP.Model, "max_tokens": max, "messages": msgs, "stream": true,
+	m := map[string]any{"model": c.EP.Model, "messages": msgs, "stream": true,
 		"stream_options": map[string]any{"include_usage": true}}
+	if c.useMaxCompletion.Load() {
+		m["max_completion_tokens"] = max
+	} else {
+		m["max_tokens"] = max
+	}
 	if req.Temperature != nil {
 		m["temperature"] = *req.Temperature
 	}
@@ -263,20 +447,34 @@ func (c *Client) body(req Request) ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// maxText caps how much answer text is kept.
+const maxText = 1 << 20
+
 func (c *Client) parseStream(r io.Reader, start time.Time, out *Result) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	var text, think strings.Builder
 	tools := map[string]bool{}
+	finished := false
 	for sc.Scan() {
 		line := sc.Text()
+		if ev, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(ev) == "error" {
+			continue // the data line that follows carries it
+		}
 		data, ok := strings.CutPrefix(line, "data:")
 		if !ok {
 			continue
 		}
 		data = strings.TrimSpace(data)
-		if data == "" || data == "[DONE]" {
+		if data == "" {
 			continue
+		}
+		if data == "[DONE]" {
+			finished = true
+			continue
+		}
+		if ae := bodyError([]byte(data)); ae != nil {
+			return ae
 		}
 		var ev map[string]any
 		if json.Unmarshal([]byte(data), &ev) != nil {
@@ -285,12 +483,21 @@ func (c *Client) parseStream(r io.Reader, start time.Time, out *Result) error {
 		before := text.Len() + think.Len()
 		if c.EP.Protocol == Anthropic {
 			c.anthropicEvent(ev, &text, &think, tools, out)
+			if t, _ := ev["type"].(string); t == "message_stop" {
+				finished = true
+			}
 		} else {
 			c.openaiChunk(ev, &text, &think, tools, out)
+		}
+		if out.FinishReason != "" {
+			finished = true
 		}
 		// The first token is the first thing generated, reasoning included.
 		if out.TTFT == 0 && (text.Len()+think.Len() > before || len(tools) > 0) {
 			out.TTFT = time.Since(start)
+		}
+		if text.Len() > maxText {
+			break
 		}
 	}
 	out.Text = text.String()
@@ -300,6 +507,9 @@ func (c *Client) parseStream(r io.Reader, start time.Time, out *Result) error {
 	}
 	if err := sc.Err(); err != nil {
 		return err
+	}
+	if !finished && text.Len() <= maxText {
+		return ErrTruncated
 	}
 	return nil
 }
@@ -448,22 +658,31 @@ func (c *Client) parseWhole(b []byte, out *Result) error {
 	return nil
 }
 
-// Detect tries the OpenAI protocol, then the Anthropic one, with a one-token
-// call, and returns the protocol that answered.
+// Detect tries the OpenAI protocol, then the Anthropic one, with a small
+// call, and returns the protocol that answered. A key refused on one path
+// may be right for the other, so both are tried before giving up.
 func Detect(ctx context.Context, ep Endpoint) (string, error) {
 	var errs []error
+	refused := ""
+	var refusedErr error
 	for _, p := range []string{OpenAI, Anthropic} {
 		ep.Protocol = p
-		_, err := New(ep).Do(ctx, Request{Messages: []Message{{Role: "user", Content: "Reply with OK."}}, MaxTokens: 5})
-		if err == nil {
+		_, err := New(ep).Do(ctx, Request{Messages: []Message{{Role: "user", Content: "Reply with OK."}}, MaxTokens: 16})
+		if err == nil || errors.Is(err, ErrEmpty) {
 			return p, nil
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 		var ae *APIError
-		if errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 403) {
-			// The key is refused: the address is right, the protocol likely too.
-			return p, err
+		if errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 403) && refused == "" {
+			refused, refusedErr = p, err
 		}
+	}
+	if refused != "" {
+		// The key is refused: the address is right, the key is not.
+		return refused, refusedErr
 	}
 	return "", errors.Join(errs...)
 }
