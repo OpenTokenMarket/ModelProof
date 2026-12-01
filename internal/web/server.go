@@ -60,6 +60,7 @@ type job struct {
 	notify chan struct{}
 	done   bool
 	err    string
+	detail string
 	report *report.Report
 	cancel context.CancelFunc
 }
@@ -276,11 +277,12 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		}()
 		fail := func(msg string) { j.push(func() { j.done, j.err = true, msg }) }
 		failed := func(prefix string, err error) {
-			msg := prefix + friendly(err)
+			hint, detail := friendly(err)
 			if ctx.Err() != nil {
-				msg = "已取消"
+				fail("已取消")
+				return
 			}
-			fail(msg)
+			j.push(func() { j.done, j.err, j.detail = true, prefix+hint, detail })
 		}
 		ep, err := s.detect(ctx, j, llm.Endpoint{BaseURL: req.BaseURL, Key: req.Key, Model: req.Model, Protocol: req.Protocol}, "")
 		if err != nil {
@@ -405,10 +407,9 @@ func hostOf(u string) string {
 
 // friendly says what went wrong in words a buyer can act on, followed by
 // the technical detail.
-func friendly(err error) string {
+func friendly(err error) (hint, detail string) {
 	m := err.Error()
 	low := strings.ToLower(m)
-	var hint string
 	switch {
 	case strings.Contains(m, "not a model answer"):
 		hint = "这个地址返回的不是模型回答（像是网页或登录页）：检查 Base URL。"
@@ -417,7 +418,7 @@ func friendly(err error) string {
 	case strings.Contains(m, "HTTP 401") || strings.Contains(m, "HTTP 403"):
 		hint = "API Key 无效或没有权限，检查 Key 是否复制完整、是否还有余额。"
 	case strings.Contains(m, "HTTP 404"):
-		hint = "地址找不到接口：检查 Base URL（很多接口需要以 /v1 结尾）。"
+		hint = "地址找不到接口：检查 Base URL（很多接口以 /v1 结尾）和协议。"
 	case strings.Contains(low, "model") && (strings.Contains(m, "HTTP 400") || strings.Contains(m, "HTTP 422")):
 		hint = "接口不认识这个模型 ID，检查「模型 ID」是否和卖家给的一致。"
 	case strings.Contains(m, "HTTP 502") || strings.Contains(m, "HTTP 503") || strings.Contains(m, "HTTP 500") || strings.Contains(low, "upstream"):
@@ -436,7 +437,7 @@ func friendly(err error) string {
 	default:
 		hint = "检测失败。"
 	}
-	return hint + "（" + trimErr(err) + "）"
+	return hint, trimErr(err)
 }
 
 func trimErr(err error) string {
@@ -467,7 +468,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	for {
 		j.mu.Lock()
 		evs := append([]suite.Event(nil), j.events[sent:]...)
-		done, errMsg, rep, wait := j.done, j.err, j.report, j.notify
+		done, errMsg, detail, rep, wait := j.done, j.err, j.detail, j.report, j.notify
 		j.mu.Unlock()
 		for _, e := range evs {
 			b, _ := json.Marshal(e)
@@ -475,7 +476,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		}
 		sent += len(evs)
 		if done {
-			b, _ := json.Marshal(map[string]any{"error": errMsg, "report": rep})
+			b, _ := json.Marshal(map[string]any{"error": errMsg, "detail": detail, "report": rep})
 			fmt.Fprintf(w, "event: done\ndata: %s\n\n", b)
 			if fl != nil {
 				fl.Flush()
@@ -624,6 +625,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		Model   string    `json:"model"`
 		Tier    string    `json:"tier"`
 		Dims    int       `json:"dims"`
+		Ref     bool      `json:"reference"`
 	}
 	items := []item{}
 	files, _ := filepath.Glob(filepath.Join(s.HistoryDir, "*.json"))
@@ -637,6 +639,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		if rep.Run != nil {
 			it.BaseURL, it.Model = rep.Run.Endpoint.BaseURL, rep.Run.Endpoint.Model
 			it.Dims = len(rep.Run.Dims)
+			it.Ref = rep.Reference
 		}
 		items = append(items, it)
 	}

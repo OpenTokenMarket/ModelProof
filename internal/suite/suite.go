@@ -452,7 +452,7 @@ func finish(c *collector) {
 			continue
 		}
 		mode, k := modeOf(vs)
-		m[key] = Metric{Dim: dimOf(key), Kind: KindExact, Value: mode, N: len(vs), Unit: "tokens"}
+		m[key] = Metric{Dim: dimOf(key), Kind: KindExact, Value: mode, N: len(vs), Unit: "token"}
 		if len(vs) > 1 {
 			same += k
 			repeats += len(vs)
@@ -474,7 +474,7 @@ func finish(c *collector) {
 			unit = "ms"
 		case "fp.think_tokens":
 			v = median(vs)
-			unit = "tokens"
+			unit = "token"
 		case "speed.tps", "speed.count_tps":
 			v = median(vs)
 			unit = "tok/s"

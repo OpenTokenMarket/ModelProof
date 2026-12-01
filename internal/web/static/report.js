@@ -53,8 +53,14 @@
     return h('section', { class: 'card fade-in' }, [h('h2', { text: title }), sub ? h('p', { class: 'sub', text: sub }) : null].concat(kids));
   }
   var TIER = { quick: '快速', standard: '标准', deep: '深度' };
+  var PROTO = { openai: 'OpenAI', anthropic: 'Anthropic' };
+  window.fmtDate = function (d) {
+    d = new Date(d); if (isNaN(d)) return '';
+    function p(n) { return ('0' + n).slice(-2); }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
   var DIMNAME = { fingerprint: '指纹', intelligence: '智力', safety: '安全与道德', integrity: '诚信', speed: '速度' };
-  var VERDICT_ICON = { match: 'good', suspect: 'warn', no_baseline: 'info', mismatch: 'bad', mixed: 'bad' };
+  var VERDICT_ICON = { match: 'good', suspect: 'warn', no_baseline: 'info', partial: 'info', mismatch: 'bad', mixed: 'bad' };
   function host(u) { try { return new URL(u).host; } catch (e) { return u || ''; } }
 
   window.renderReport = function (el, r, opts) {
@@ -65,23 +71,24 @@
     if (opts.export) {
       var mark = svg('svg', { viewBox: '0 0 32 32' }, [svg('path', { d: 'M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2z', fill: 'var(--primary)' }),
         svg('path', { d: 'm10 16 4 4 8-8', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })]);
-      el.appendChild(h('div', { class: 'export-head' }, [mark, h('b', { text: 'ModelProof 检测报告' }), h('span', { text: new Date(r.created).toLocaleString('zh-CN', { hour12: false }) })]));
+      el.appendChild(h('div', { class: 'export-head' }, [mark, h('b', { text: 'ModelProof 检测报告' }), h('span', { text: fmtDate(r.created) })]));
     }
 
     // verdict
     window.__mpRef = !!r.reference;
     var maker = window.MP ? MP.makerOf(r.claimed) : 'other';
     var meta = h('div', { class: 'meta' }, [
-      h('div', {}, [r.reference ? '比较对象 ' : '所称模型 ', h('b', { text: r.claimed_name }), '　接口模型 ', h('b', { text: ep.model || '—' })]),
-      h('div', {}, ['地址 ', h('b', { text: ep.base_url || '—' }), ep.protocol ? h('span', { class: 'nowrap', text: '（' + ep.protocol + '）' }) : '']),
-      r.reference && r.ref_endpoint ? h('div', {}, ['对照 ', h('b', { text: r.ref_endpoint.base_url }), ' · ', h('b', { text: r.ref_endpoint.model }), '（同一套题同时测）']) :
+      r.reference ? h('div', {}, ['待测 ', h('b', { text: ep.model || '—' }), ' · ', h('b', { text: ep.base_url || '—' })]) :
+        h('div', {}, ['所称模型 ', h('b', { text: r.claimed_name }), '　接口模型 ', h('b', { text: ep.model || '—' })]),
+      r.reference ? null : h('div', {}, ['地址 ', h('b', { text: ep.base_url || '—' }), ep.protocol ? h('span', { class: 'nowrap', text: '　协议 ' + PROTO[ep.protocol] }) : '']),
+      r.reference && r.ref_endpoint ? h('div', {}, ['对照 ', h('b', { text: r.ref_endpoint.model }), ' · ', h('b', { text: r.ref_endpoint.base_url }), '（同一套题同时测）']) :
         h('div', { text: r.baseline ? '官方基线：' + r.baseline.source + ' · 更新于 ' + r.baseline.measured + ' · ' + r.baseline.runs + ' 轮' : '官方基线：暂无，只给出绝对指标' })
     ]);
     var legend = r.overall >= 0 ? h('div', { class: 'legend' }, [
       h('span', {}, [h('i', { style: 'background:var(--success)' }), '80+ 一致']),
       h('span', {}, [h('i', { style: 'background:var(--warning)' }), '60–79 存疑']),
       h('span', {}, [h('i', { style: 'background:var(--danger)' }), '60 以下 不一致']),
-      h('span', { text: '分词或身份识别出现硬证据时，直接按证据判定' })]) : null;
+      h('span', { text: '分词或身份有明确证据时，以证据为准' })]) : null;
     el.appendChild(h('section', { class: 'card hero fade-in' }, [ring(r.overall),
       h('div', {}, [h('p', { class: 'verdict v-' + r.verdict }, [icon(VERDICT_ICON[r.verdict] || 'info'), r.verdict_text]),
         r.conclusion ? h('p', { class: 'conclusion', text: r.conclusion }) : null, meta, legend])]));
@@ -114,8 +121,8 @@
     (r.dims || []).forEach(function (d) {
       var bar = h('i'); bar.style.width = (d.score < 0 ? 0 : d.score) + '%'; bar.style.background = color(d.score);
       var tested = d.tested !== false;
-      grid.appendChild(h('div', { class: 'dimc' }, [
-        h('div', { class: 'k', text: d.label }),
+      grid.appendChild(h('div', { class: 'dimc' + (d.few ? ' few' : '') }, [
+        h('div', { class: 'k' }, [d.label, d.few && tested ? h('span', { class: 'few-tag', text: '样本少' }) : null]),
         h('div', { class: 's' }, [!tested ? h('small', { text: '未测' }) : d.score < 0 ? h('small', { text: '未比较' }) : String(d.score)]),
         h('div', { class: 'b' }, [bar]),
         h('div', { class: 'x', text: tested ? (d.value || '') : '本次未选' })
@@ -143,7 +150,7 @@
       });
       box.push(h('details', { class: 'grp' }, [
         h('summary', {}, [DIMNAME[dim] || dim, dd ? pill(dd.score) : null, h('span', { class: 'fine', text: list.length + ' 项' })]),
-        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致' }), h('th', { text: '本次' }), h('th', { text: r.reference ? '对照' : '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
+        h('div', { class: 'table-wrap' }, [h('table', { class: 'm' }, [h('thead', {}, [h('tr', {}, [h('th', { text: '指标' }), h('th', { text: '一致度' }), h('th', { text: '本次' }), h('th', { text: r.reference ? '对照' : '官方' }), h('th', { class: 'n', text: '' })])]), tb])])
       ]));
     });
     if (box.length) el.appendChild(card('全部指标', box, r.reference ? '点开查看每一项与对照接口的对比。' : '点开查看每一项与官方的对比。'));

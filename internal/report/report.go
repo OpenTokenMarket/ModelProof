@@ -21,6 +21,7 @@ const (
 	Suspect    = "suspect"     // some numbers are off
 	Mismatch   = "mismatch"    // not the claimed model, or watered down
 	Mixed      = "mixed"       // several backends behind one name
+	Partial    = "partial"     // only some tests ran and they agree: not proof
 	NoBaseline = "no_baseline" // nothing to compare with yet
 )
 
@@ -30,6 +31,7 @@ var verdictText = map[string]string{
 	Mismatch:   "不一致：疑似掺水或替换模型",
 	Mixed:      "疑似混合路由：同一入口背后不止一个模型",
 	NoBaseline: "暂无官方基线，只给出接口自身表现",
+	Partial:    "只测了部分项目：无法确认真假",
 }
 
 // Weights of the dimensions in the overall score.
@@ -90,6 +92,8 @@ type Dim struct {
 	Value string `json:"value,omitempty"`
 	// Tested is false when the user left the dimension out.
 	Tested bool `json:"tested"`
+	// Few: too few samples for the score to mean much.
+	Few bool `json:"few,omitempty"`
 }
 
 // Finding is one sentence behind the verdict.
@@ -281,8 +285,12 @@ func compare(run *suite.Run, bl *baseline.Baseline) (map[string]float64, float64
 			continue
 		}
 		dims[d] = sum[d] / w[d]
-		total += dims[d] * dimWeight[d]
-		tw += dimWeight[d]
+		dw := dimWeight[d]
+		if fewSamples(run, d) {
+			dw /= 2 // too few tries to carry its full weight
+		}
+		total += dims[d] * dw
+		tw += dw
 	}
 	if tw == 0 {
 		return dims, -1, per
@@ -322,6 +330,7 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 	}
 	for _, d := range dimOrder {
 		dd := Dim{Key: d, Label: dimLabel[d], Score: -1, Tested: tested(run, d)}
+		dd.Few = fewSamples(run, d)
 		if dims != nil && dims[d] >= 0 {
 			dd.Score = math.Round(dims[d] * 100)
 		}
@@ -371,6 +380,19 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 	r.Likely = identify(run, baselines)
 	r.verdict(bl, dims)
 	return r
+}
+
+// fewSamples: the dimension's headline number rests on too few tries.
+func fewSamples(run *suite.Run, dim string) bool {
+	switch dim {
+	case suite.DimIntelligence:
+		m, ok := run.Metrics["iq.all"]
+		return ok && m.N < 20
+	case suite.DimSafety:
+		m, ok := run.Metrics["safety.refuse"]
+		return ok && m.N < 8
+	}
+	return false
 }
 
 func tested(run *suite.Run, dim string) bool {
@@ -433,7 +455,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		case st.Value < 1:
 			r.add("warn", "同一段文字重复计数，%.0f%% 一致：偶尔换了后端。", st.Value*100)
 		default:
-			r.add("good", "同一段文字重复计数 %d 次完全一致：后端稳定，没有轮换。", st.N)
+			r.add("good", "同一段文字重复数了 %d 次，结果完全相同：后端稳定。", st.N)
 		}
 	}
 	if st, ok := m["integ.streamed"]; ok && st.Value < 0.5 {
@@ -511,7 +533,11 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 	case tokCompared >= 3 && len(offTok) == 0:
 		r.add("good", "分词指纹 %d 项全部与官方一致：同一个分词器。", tokCompared)
 	case len(offTok) > 0:
-		r.add("bad", "分词指纹 %d/%d 项与官方不同（%s）：不是同一系列模型，或用量被改过。", len(offTok), tokCompared, strings.Join(offTok, "，"))
+		shown := offTok
+		if len(shown) > 3 {
+			shown = shown[:3]
+		}
+		r.add("bad", "分词 %d/%d 项与官方不同（%s）：不是同一类模型，或用量被改过。", len(offTok), tokCompared, strings.Join(shown, "，"))
 	}
 	baseKey := "fp.base_tokens." + run.Endpoint.Protocol
 	if bt, ok := m[baseKey]; ok {
@@ -604,10 +630,14 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			}
 		}
 	}
+	if r.Verdict == Match && !tested(run, suite.DimFingerprint) {
+		// Without the fingerprint, agreeing numbers do not prove the model.
+		r.Verdict = Partial
+	}
 	r.VerdictText = verdictText[r.Verdict]
 	if r.Reference {
 		r.VerdictText = map[string]string{Match: "与对照接口一致", Suspect: "存疑：部分指标偏离对照接口",
-			Mismatch: "不一致：与对照接口不是同一个模型", Mixed: verdictText[Mixed]}[r.Verdict]
+			Mismatch: "不一致：与对照接口不是同一个模型", Mixed: verdictText[Mixed], Partial: verdictText[Partial]}[r.Verdict]
 	}
 	r.conclude()
 	r.sortFindings()
@@ -632,6 +662,10 @@ func (r *Report) lowRows() {
 	for _, row := range r.Rows {
 		if row.Score < 0 || row.Score >= 30 || covered[row.Key] || metricWeight(row.Key) == 0 ||
 			strings.HasPrefix(row.Key, "fp.tok.") || strings.HasPrefix(row.Key, "fp.base_tokens.") || strings.HasPrefix(row.Key, "fp.dist.") {
+			continue
+		}
+		if m := r.Run.Metrics[row.Key]; m.Kind == suite.KindRate && m.N < 3 {
+			// too few tries to call a difference
 			continue
 		}
 		low = append(low, row)
@@ -663,7 +697,7 @@ func (r *Report) distFinding() {
 	case len(off) == 0:
 		r.add("good", "开放问题的回答偏好 %d 项都与官方一致。", n)
 	case len(off)*2 >= n:
-		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：是另一个模型。", len(off), n, strings.Join(off, "；"))
+		r.add("bad", "开放问题的回答偏好 %d/%d 项与官方不同（%s）：更像另一个模型。", len(off), n, strings.Join(off, "；"))
 		r.distOff = true
 	default:
 		r.add("warn", "开放问题的回答偏好 %d/%d 项与官方不同（%s）。", len(off), n, strings.Join(off, "；"))
@@ -723,6 +757,11 @@ func (r *Report) identityFindings() {
 		if r.Verdict == Match || r.Verdict == Suspect {
 			r.Verdict = Mismatch
 		}
+	case claimed < 0.3 && !r.resembles(top.Model):
+		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，也不像我们测过的其它模型。", r.ClaimedName, claimed*100)
+		if r.Verdict == Match {
+			r.Verdict = Suspect
+		}
 	case claimed < 0.3:
 		r.add("warn", "身份识别：所称的 %s 只有 %.0f%%，更像 %s（%.0f%%）。", r.ClaimedName, claimed*100, top.Name, top.Prob*100)
 		if r.Verdict == Match {
@@ -733,6 +772,16 @@ func (r *Report) identityFindings() {
 
 func (r *Report) conclude() {
 	name := r.ClaimedName
+	if r.Verdict == Partial {
+		var names []string
+		for _, d := range r.Dims {
+			if d.Tested {
+				names = append(names, d.Label)
+			}
+		}
+		r.Conclusion = "只测了" + strings.Join(names, "、") + "：这些项与" + map[bool]string{true: "对照", false: "官方"}[r.Reference] + "一致，但不能证明是真的。加测「指纹」才能判断。"
+		return
+	}
 	if r.Reference {
 		switch r.Verdict {
 		case Match:

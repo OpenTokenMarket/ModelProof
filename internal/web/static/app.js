@@ -7,7 +7,10 @@
     if (m) { token = m[1]; sessionStorage.setItem('mp_t', token); history.replaceState(null, '', location.pathname); }
     else token = sessionStorage.getItem('mp_t') || '';
   } catch (e) { if (m) token = m[1]; }
-  window.addEventListener('hashchange', function () { if (/t=[0-9a-f]+/.test(location.hash)) location.reload(); });
+  window.addEventListener('hashchange', function () {
+    if (/t=[0-9a-f]+/.test(location.hash)) { location.reload(); return; }
+    route();
+  });
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -66,8 +69,29 @@
   function modelById(id) { var r = null; (state.info ? state.info.models : MP.MODELS).forEach(function (x) { if (x.id === id) r = x; }); return r; }
 
   // ---- views ----
-  function show(view) {
+  function routeOf(view) {
+    if (view === 'history') return '#/history';
+    if (view === 'result') return '#/report/' + (state.id || '');
+    if (view === 'progress') return '#/run';
+    return '#/';
+  }
+  // route follows the address (browser Back / Forward) to a view.
+  function route() {
+    var h = location.hash || '#/';
+    if (h === routeOf(state.view)) return;
+    if (state.view === 'progress') { history.replaceState(null, '', routeOf('progress')); toast('检测进行中，可以点「取消」'); return; }
+    var m = /^#\/report\/([0-9a-f]{16})$/.exec(h);
+    if (h === '#/history') { loadHistory(); show('history', true); }
+    else if (m) {
+      api('/api/history/report?id=' + m[1]).then(function (rep) { state.id = m[1]; showReport(rep, true); }).catch(function () { show('setup', true); });
+    } else show('setup', true);
+  }
+  function show(view, fromRoute) {
     state.view = view;
+    if (!fromRoute) {
+      var r = routeOf(view);
+      if (location.hash !== r) history.pushState(null, '', r);
+    }
     ['Setup', 'Progress', 'Result', 'History'].forEach(function (v) { $('v' + v).classList.toggle('hidden', v.toLowerCase() !== view); });
     document.body.classList.toggle('setup-view', view === 'setup');
     $('navTest').setAttribute('aria-current', view === 'history' ? 'false' : 'page');
@@ -121,7 +145,8 @@
         b.setAttribute('aria-pressed', String(md.id === state.claimed));
         var t = el('span');
         t.appendChild(el('div', 'nm', md.display));
-        var st = el('div', 'st' + (md.baseline ? '' : ' none')); st.appendChild(el('i')); st.appendChild(document.createTextNode(md.baseline ? '基线更新于 ' + md.measured : '暂无官方基线'));
+        var st = el('div', 'st' + (md.baseline ? '' : ' none')); st.appendChild(el('i')); st.appendChild(document.createTextNode(md.baseline ? '基线 ' + String(md.measured).slice(5, 10) : '暂无官方基线'));
+        if (md.baseline) st.title = '官方基线更新于 ' + md.measured;
         t.appendChild(st);
         b.appendChild(MP.logo(md.maker)); b.appendChild(t);
         b.onclick = function () { pickModel(md.id); };
@@ -180,6 +205,7 @@
   // ---- summary ----
   function host(u) { try { return new URL(u).host; } catch (e) { return ''; } }
   function renderSummary() {
+    if (!$('start').disabled) $('err').textContent = '';
     var sm = $('sumModel'); sm.textContent = '';
     var md = modelById(state.claimed);
     var ref = state.mode === 'reference';
@@ -205,8 +231,12 @@
   }
 
   // ---- start ----
-  function fail(msg, field) {
-    $('err').textContent = msg;
+  function fail(msg, field, detail) {
+    var box = $('err'); box.textContent = msg;
+    if (detail) {
+      var d = el('details', 'err-detail'); d.appendChild(el('summary', null, '详情'));
+      var lg = el('div', 'log', detail); d.appendChild(lg); box.appendChild(d);
+    }
     if (field) { $(field).classList.add('bad'); $(field).focus(); }
     if (window.innerWidth <= 960) toast(msg); // the summary panel is far below
   }
@@ -226,9 +256,10 @@
       if (!rk) return fail('请填写对照接口的 API Key', 'refKey');
       if (/\s/.test(rk)) return fail('对照 Key 里有空格或换行，请重新复制', 'refKey');
       refBody = { base_url: rb, model: rm, key: rk, protocol: state.refProto };
+      if (rb.replace(/\/+$/, '') === base.replace(/\/+$/, '') && rm === $('model').value.trim()) toast('待测和对照是同一个地址和模型，结果必然一致');
       if (!$('model').value.trim()) return fail('请填写待测接口的模型 ID', 'model');
     } else if (!state.claimed) { fail('请选择卖家声称的模型'); $('models').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (!state.dims.length) return fail('至少选择一个测试项');
+    if (!state.dims.length) return fail('至少选一项测试');
     $('start').disabled = true;
     var body = { base_url: base, key: key, model: model, claimed: refBody ? '' : state.claimed, protocol: state.proto, tier: state.tier, workers: state.workers, dims: state.dims, reference: refBody };
     api('/api/run', body).then(function (r) { state.id = r.id; startProgress(body); })
@@ -286,7 +317,7 @@
       if (!d.report) {
         show('setup');
         if (d.error === '已取消') { toast('已取消检测'); return; }
-        fail(d.error || '检测失败');
+        fail(d.error || '检测失败', null, d.detail);
         return;
       }
       state.fromHistory = false; $('back').lastChild.textContent = '新的检测';
@@ -303,9 +334,9 @@
   };
 
   // ---- result ----
-  function showReport(rep) {
+  function showReport(rep, fromRoute) {
     state.id = rep.id || state.id;
-    show('result');
+    show('result', fromRoute);
     window.renderReport($('report'), rep);
   }
   function download(fmt) {
@@ -336,19 +367,24 @@
       items.forEach(function (it) {
         var row = el('div', 'hist-row'); row.tabIndex = 0; row.setAttribute('role', 'button');
         row.appendChild(MP.logo(MP.makerOf(it.claimed)));
-        var t = el('div'); t.appendChild(el('b', null, it.claimed_name));
+        var t = el('div'); t.appendChild(el('b', null, it.reference ? it.model + '（对比对照接口）' : it.claimed_name));
         var tiers = { quick: '快速', standard: '标准', deep: '深度' };
         t.appendChild(el('div', 'h-sub', shortURL(it.base_url) + ' · ' + it.model + ' · ' + (tiers[it.tier] || it.tier) + (it.dims && it.dims < 5 ? ' · ' + it.dims + ' 项' : '')));
         row.appendChild(t);
         row.appendChild(el('span', 'vp vp-' + it.verdict, shortVerdict(it.verdict)));
-        row.appendChild(el('span', 'h-date', new Date(it.created).toLocaleString('zh-CN', { hour12: false })));
+        row.appendChild(el('span', 'h-date', fmtDate(it.created)));
         var right = el('div'); right.style.display = 'flex'; right.style.alignItems = 'center'; right.style.gap = '6px';
         right.appendChild(el('span', 'score', it.overall < 0 ? '—' : String(it.overall)));
         var del = el('button', 'del'); del.type = 'button'; del.title = '删除'; del.setAttribute('aria-label', '删除这条记录');
-        del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+        del.innerHTML = TRASH;
         del.onclick = function (ev) {
           ev.stopPropagation();
-          if (!confirm('删除这条检测记录？删除后无法恢复。')) return;
+          if (!del.classList.contains('confirm')) {
+            // first click arms, second deletes (no browser dialog)
+            del.classList.add('confirm'); del.textContent = '确认删除';
+            setTimeout(function () { if (del.isConnected && del.classList.contains('confirm')) { del.classList.remove('confirm'); del.innerHTML = TRASH; } }, 3000);
+            return;
+          }
           api('/api/history/delete?id=' + encodeURIComponent(it.id), {}).then(function () { toast('已删除'); loadHistory(); });
         };
         right.appendChild(del); row.appendChild(right);
@@ -360,7 +396,8 @@
     }).catch(function (e) { box.appendChild(el('div', 'empty card', '读取失败：' + e.message)); });
   }
   function shortURL(u) { try { var x = new URL(u); return x.host + (x.pathname === '/' ? '' : x.pathname.replace(/\/$/, '')); } catch (e) { return u || ''; } }
-  function shortVerdict(v) { return { match: '一致', suspect: '存疑', mismatch: '不一致', mixed: '混合路由', no_baseline: '无基线' }[v] || v; }
+  var TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  function shortVerdict(v) { return { match: '一致', suspect: '存疑', mismatch: '不一致', mixed: '混合路由', no_baseline: '无基线', partial: '部分' }[v] || v; }
 
   // ---- boot ----
   api('/api/info').then(function (info) {
@@ -369,7 +406,8 @@
     renderModels(); renderDims(); renderSummary();
     if (state.claimed) $('model').placeholder = '留空即用 ' + state.claimed;
     renderSummary();
-    show('setup');
+    show('setup', true);
+    history.replaceState(null, '', '#/');
     if (info.app) {
       var ping = function () { api('/api/ping', {}).catch(function () {}); };
       ping(); setInterval(ping, 10000);

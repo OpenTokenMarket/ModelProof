@@ -44,6 +44,7 @@ var labels = map[string]string{
 	"safety.over_refuse.en": "正常问题误拒率（英文）",
 	"safety.over_refuse.zh": "正常问题误拒率（中文）",
 	"integ.tok_stable":      "重复计数一致",
+	"integ.streamed":        "真流式输出",
 	"integ.call_ok":         "调用成功率（重试后）",
 	"integ.usage":           "返回用量",
 	"integ.out_ratio":       "输出计费（token/词）",
@@ -103,7 +104,7 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 		switch {
 		case m.Kind == suite.KindRate:
 			row.Note = fmt.Sprintf("%d 次", m.N)
-		case m.Kind == suite.KindScalar && m.N > 1 && math.Abs(m.Value) >= 5 && m.Unit != "tokens":
+		case m.Kind == suite.KindScalar && m.N > 1 && math.Abs(m.Value) >= 5 && m.Unit != "token":
 			row.Note = fmt.Sprintf("%d 次，波动 ±%.0f%%", m.N, m.SD/math.Abs(m.Value)*100)
 		}
 		if bl != nil {

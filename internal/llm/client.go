@@ -95,6 +95,8 @@ type Client struct {
 	useMaxCompletion atomic.Bool
 	// addV1: the endpoint answered 404 without /v1 on the path.
 	addV1 atomic.Bool
+	// Retries overrides MaxRetries when set (>0).
+	Retries int
 }
 
 // New returns a client with a generous timeout (long-context calls are slow).
@@ -228,7 +230,14 @@ func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 		}
+		limit := MaxRetries
+		if c.Retries > 0 {
+			limit = c.Retries
+		}
 		wait, retry := retryAfter(err, attempt)
+		if attempt >= limit {
+			retry = false
+		}
 		if !retry || ctx.Err() != nil {
 			return res, c.redact(err)
 		}
@@ -251,6 +260,9 @@ func retryAfter(err error, attempt int) (time.Duration, bool) {
 	var ae *APIError
 	if errors.As(err, &ae) {
 		low := strings.ToLower(ae.Body)
+		if strings.HasPrefix(ae.Body, "not a model answer") {
+			return 0, false // a web page will not turn into an API
+		}
 		if strings.Contains(low, "quota") || strings.Contains(low, "balance") || strings.Contains(low, "insufficient") ||
 			strings.Contains(low, "billing") || strings.Contains(low, "credit") {
 			return 0, false // money, not load: waiting will not help
@@ -662,27 +674,29 @@ func (c *Client) parseWhole(b []byte, out *Result) error {
 // call, and returns the protocol that answered. A key refused on one path
 // may be right for the other, so both are tried before giving up.
 func Detect(ctx context.Context, ep Endpoint) (string, error) {
-	var errs []error
-	refused := ""
-	var refusedErr error
+	var first error
 	for _, p := range []string{OpenAI, Anthropic} {
 		ep.Protocol = p
-		_, err := New(ep).Do(ctx, Request{Messages: []Message{{Role: "user", Content: "Reply with OK."}}, MaxTokens: 16})
+		c := New(ep)
+		c.Retries = 1 // detection should answer in seconds
+		_, err := c.Do(ctx, Request{Messages: []Message{{Role: "user", Content: "Reply with OK."}}, MaxTokens: 16})
 		if err == nil || errors.Is(err, ErrEmpty) {
 			return p, nil
 		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 		var ae *APIError
-		if errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 403) && refused == "" {
-			refused, refusedErr = p, err
+		if errors.As(err, &ae) && ae.Status != 404 && ae.Status != 405 && ae.Status != 401 && ae.Status != 403 {
+			// The address speaks this protocol and said why it failed
+			// (busy, upstream down, no balance...): that is the answer.
+			return p, err
+		}
+		if first == nil || p == OpenAI {
+			first = err
+		} else if errors.As(first, &ae) && ae.Status == 404 {
+			first = err // a key refusal says more than "not found"
 		}
 	}
-	if refused != "" {
-		// The key is refused: the address is right, the key is not.
-		return refused, refusedErr
-	}
-	return "", errors.Join(errs...)
+	return "", first
 }
