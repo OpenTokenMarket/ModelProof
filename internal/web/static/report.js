@@ -73,9 +73,10 @@
     var s = r.summary || {};
     var ep = (r.run && r.run.endpoint) || {};
     if (opts.export) {
-      var mark = svg('svg', { viewBox: '0 0 64 64' }, [svg('rect', { width: 64, height: 64, rx: 15, fill: '#2f5bea' }),
-        svg('path', { d: 'M15 47V18l17 20 17-20v29', fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-        svg('path', { d: 'M24 30.5 32 38 49 18', fill: 'none', stroke: '#6ff0b0', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })]);
+      var mark = svg('svg', { viewBox: '0 0 64 64' }, [
+        svg('defs', {}, [svg('linearGradient', { id: 'mpX', x1: 0, y1: 0, x2: 0, y2: 1 }, [svg('stop', { offset: 0, 'stop-color': '#5b7cff' }), svg('stop', { offset: 1, 'stop-color': '#2f49e3' })])]),
+        svg('path', { d: 'M32 4 9 13.5v15.5C9 44 18.8 56.6 32 60c13.2-3.4 23-16 23-31V13.5L32 4z', fill: 'url(#mpX)' }),
+        svg('path', { d: 'M19.5 42V21l12.5 14 12.5-14v21', fill: 'none', stroke: '#fff', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })]);
       el.appendChild(h('div', { class: 'export-head' }, [mark, h('b', { text: t('ModelProof 模型验真 · 检测报告') }), h('span', { text: fmtDate(r.created) })]));
     }
 
