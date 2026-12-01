@@ -15,6 +15,10 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,11 +36,18 @@ var static embed.FS
 type Server struct {
 	Token     string
 	Baselines map[string]*baseline.Baseline
-	addr      string
+	// HistoryDir keeps finished reports (no keys in them); "" keeps none.
+	HistoryDir string
+	// OnIdle, when set, is called once the page has stopped checking in
+	// (the app window was closed) and no test is running.
+	OnIdle func()
+	addr   string
 
-	mu   sync.Mutex
-	jobs map[string]*job
-	est  map[suite.Tier]suite.Estimate
+	mu       sync.Mutex
+	jobs     map[string]*job
+	est      map[suite.Tier]map[string]suite.Estimate
+	lastPing time.Time
+	running  int
 }
 
 type job struct {
@@ -65,10 +76,20 @@ func randomHex(n int) string {
 
 // New makes a server with a fresh token.
 func New(baselines map[string]*baseline.Baseline) *Server {
-	s := &Server{Token: randomHex(16), Baselines: baselines, jobs: map[string]*job{}, est: map[suite.Tier]suite.Estimate{}}
+	s := &Server{Token: randomHex(16), Baselines: baselines, jobs: map[string]*job{}, est: map[suite.Tier]map[string]suite.Estimate{}}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
 	for _, t := range []suite.Tier{suite.Quick, suite.Standard, suite.Deep} {
-		s.est[t] = (&suite.Runner{Tier: t, Seed: 1}).Estimate()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e := (&suite.Runner{Tier: t, Seed: 1}).EstimateByDim()
+			mu.Lock()
+			s.est[t] = e
+			mu.Unlock()
+		}()
 	}
+	wg.Wait()
 	return s
 }
 
@@ -92,6 +113,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.auth(s.events))
 	mux.HandleFunc("POST /api/cancel", s.auth(s.cancel))
 	mux.HandleFunc("GET /api/export", s.auth(s.export))
+	mux.HandleFunc("GET /api/history", s.auth(s.history))
+	mux.HandleFunc("GET /api/history/report", s.auth(s.historyReport))
+	mux.HandleFunc("POST /api/history/delete", s.auth(s.historyDelete))
+	mux.HandleFunc("POST /api/ping", s.auth(s.ping))
+	if s.OnIdle != nil {
+		go s.watchIdle()
+	}
 	return s.guard(mux)
 }
 
@@ -148,17 +176,18 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		}
 		models = append(models, mm)
 	}
-	writeJSON(w, map[string]any{"models": models, "estimates": s.est})
+	writeJSON(w, map[string]any{"models": models, "estimates": s.est, "dims": suite.AllDims, "app": s.OnIdle != nil})
 }
 
 type runRequest struct {
-	BaseURL  string `json:"base_url"`
-	Key      string `json:"key"`
-	Model    string `json:"model"`
-	Claimed  string `json:"claimed"`
-	Protocol string `json:"protocol"`
-	Tier     string `json:"tier"`
-	Workers  int    `json:"workers"`
+	BaseURL  string   `json:"base_url"`
+	Key      string   `json:"key"`
+	Model    string   `json:"model"`
+	Claimed  string   `json:"claimed"`
+	Protocol string   `json:"protocol"`
+	Tier     string   `json:"tier"`
+	Workers  int      `json:"workers"`
+	Dims     []string `json:"dims"`
 }
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +212,19 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		tier = suite.Quick
 	}
 	if req.Workers < 1 || req.Workers > 8 {
-		req.Workers = 2
+		req.Workers = 3
+	}
+	var dims []string
+	for _, d := range suite.AllDims {
+		for _, want := range req.Dims {
+			if want == d {
+				dims = append(dims, d)
+			}
+		}
+	}
+	if len(dims) == 0 {
+		http.Error(w, "至少选择一个测试项", http.StatusBadRequest)
+		return
 	}
 	id := randomHex(8)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -191,8 +232,16 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.jobs[id] = j
 	s.mu.Unlock()
+	s.mu.Lock()
+	s.running++
+	s.mu.Unlock()
 	go func() {
 		defer cancel()
+		defer func() {
+			s.mu.Lock()
+			s.running--
+			s.mu.Unlock()
+		}()
 		ep := llm.Endpoint{BaseURL: req.BaseURL, Key: req.Key, Model: req.Model, Protocol: req.Protocol}
 		if ep.Protocol != llm.OpenAI && ep.Protocol != llm.Anthropic {
 			j.push(func() { j.events = append(j.events, suite.Event{Phase: "detect", Note: "识别接口协议"}) })
@@ -203,7 +252,7 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			}
 			ep.Protocol = p
 		}
-		runner := &suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers,
+		runner := &suite.Runner{Client: llm.New(ep), Tier: tier, Workers: req.Workers, Dims: dims,
 			Progress: func(e suite.Event) { j.push(func() { j.events = append(j.events, e) }) }}
 		run, err := runner.Run(ctx)
 		if err != nil && (run == nil || run.Calls == 0 || ctx.Err() != nil) {
@@ -215,6 +264,8 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rep := report.Build(run, req.Claimed, s.Baselines)
+		rep.ID = id
+		s.save(rep)
 		j.push(func() {
 			j.done, j.report = true, rep
 			if err != nil {
@@ -295,16 +346,16 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
-	j := s.job(r)
-	if j == nil {
-		http.Error(w, "no such run", http.StatusNotFound)
-		return
+	var rep *report.Report
+	if j := s.job(r); j != nil {
+		j.mu.Lock()
+		rep = j.report
+		j.mu.Unlock()
+	} else {
+		rep = s.load(r.URL.Query().Get("id"))
 	}
-	j.mu.Lock()
-	rep := j.report
-	j.mu.Unlock()
 	if rep == nil {
-		http.Error(w, "not finished", http.StatusConflict)
+		http.Error(w, "no such report", http.StatusNotFound)
 		return
 	}
 	name := fmt.Sprintf("modelproof-%s-%s", rep.Claimed, rep.Created.Format("20060102-1504"))
@@ -336,6 +387,11 @@ func HTML(rep *report.Report) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	brands, err := static.ReadFile("static/brands.js")
+	if err != nil {
+		return nil, err
+	}
+	js = append(append(brands, '\n'), js...)
 	data, err := json.Marshal(rep) // escapes <, > and & for a script tag
 	if err != nil {
 		return nil, err
@@ -355,4 +411,115 @@ func HTML(rep *report.Report) ([]byte, error) {
 
 func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
+}
+
+var idRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+func (s *Server) path(id string) string {
+	if s.HistoryDir == "" || !idRe.MatchString(id) {
+		return ""
+	}
+	return filepath.Join(s.HistoryDir, id+".json")
+}
+
+func (s *Server) save(rep *report.Report) {
+	p := s.path(rep.ID)
+	if p == "" {
+		return
+	}
+	if err := os.MkdirAll(s.HistoryDir, 0o700); err != nil {
+		return
+	}
+	b, err := json.Marshal(rep)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(p, b, 0o600)
+}
+
+func (s *Server) load(id string) *report.Report {
+	p := s.path(id)
+	if p == "" {
+		return nil
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	var rep report.Report
+	if json.Unmarshal(b, &rep) != nil {
+		return nil
+	}
+	return &rep
+}
+
+// history lists saved reports, newest first.
+func (s *Server) history(w http.ResponseWriter, r *http.Request) {
+	type item struct {
+		ID      string    `json:"id"`
+		Created time.Time `json:"created"`
+		Claimed string    `json:"claimed"`
+		Name    string    `json:"claimed_name"`
+		Verdict string    `json:"verdict"`
+		Text    string    `json:"verdict_text"`
+		Overall float64   `json:"overall"`
+		BaseURL string    `json:"base_url"`
+		Model   string    `json:"model"`
+		Tier    string    `json:"tier"`
+	}
+	items := []item{}
+	files, _ := filepath.Glob(filepath.Join(s.HistoryDir, "*.json"))
+	for _, f := range files {
+		rep := s.load(strings.TrimSuffix(filepath.Base(f), ".json"))
+		if rep == nil {
+			continue
+		}
+		it := item{ID: rep.ID, Created: rep.Created, Claimed: rep.Claimed, Name: rep.ClaimedName, Verdict: rep.Verdict,
+			Text: rep.VerdictText, Overall: rep.Overall, Tier: rep.Summary.Tier}
+		if rep.Run != nil {
+			it.BaseURL, it.Model = rep.Run.Endpoint.BaseURL, rep.Run.Endpoint.Model
+		}
+		items = append(items, it)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Created.After(items[j].Created) })
+	if len(items) > 200 {
+		items = items[:200]
+	}
+	writeJSON(w, items)
+}
+
+func (s *Server) historyReport(w http.ResponseWriter, r *http.Request) {
+	rep := s.load(r.URL.Query().Get("id"))
+	if rep == nil {
+		http.Error(w, "no such report", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, rep)
+}
+
+func (s *Server) historyDelete(w http.ResponseWriter, r *http.Request) {
+	if p := s.path(r.URL.Query().Get("id")); p != "" {
+		_ = os.Remove(p)
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) ping(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.lastPing = time.Now()
+	s.mu.Unlock()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// watchIdle calls OnIdle once the page has not checked in for a while.
+func (s *Server) watchIdle() {
+	for range time.Tick(5 * time.Second) {
+		s.mu.Lock()
+		idle := !s.lastPing.IsZero() && time.Since(s.lastPing) > 40*time.Second && s.running == 0
+		s.mu.Unlock()
+		if idle {
+			s.OnIdle()
+			return
+		}
+	}
 }

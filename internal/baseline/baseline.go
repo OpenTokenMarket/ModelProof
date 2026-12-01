@@ -99,8 +99,11 @@ type Stat struct {
 	Kind string  `json:"kind"`
 	Mean float64 `json:"mean"`
 	SD   float64 `json:"sd"`
-	// N: tries behind a rate, runs behind anything else.
+	// N: tries behind a rate, answers behind a distribution, runs behind
+	// anything else.
 	N int `json:"n"`
+	// Dist is the share of each answer (distribution metrics).
+	Dist map[string]float64 `json:"dist,omitempty"`
 }
 
 // Baseline is a model's official profile.
@@ -204,6 +207,22 @@ func Aggregate(model, source string, runs []*suite.Run) (*Baseline, error) {
 			tries += float64(mt.N)
 		}
 		switch kind {
+		case suite.KindDist:
+			counts := map[string]int{}
+			total := 0
+			for _, r := range runs {
+				for cat, n := range r.Metrics[k].Hist {
+					counts[cat] += n
+					total += n
+				}
+			}
+			dist := map[string]float64{}
+			top := 0.0
+			for cat, n := range counts {
+				dist[cat] = float64(n) / float64(total)
+				top = math.Max(top, dist[cat])
+			}
+			bl.Metrics[k] = Stat{Kind: kind, Mean: top, N: total, Dist: dist}
 		case suite.KindRate:
 			bl.Metrics[k] = Stat{Kind: kind, Mean: succ / tries, N: int(tries)}
 		case suite.KindExact:

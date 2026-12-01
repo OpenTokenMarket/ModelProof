@@ -36,11 +36,10 @@ func capabilityJobs(tier Tier, rng *rand.Rand) []job {
 	for i := 0; i < per; i++ {
 		for _, g := range gens {
 			it := g(rng, tier)
-			jobs = append(jobs, job{phase: "intelligence", in: 300, out: 1500, run: func(ctx context.Context, c *collector) error {
+			jobs = append(jobs, job{phase: "intelligence", in: 300, out: 1500, secs: 14, run: func(ctx context.Context, c *collector) error {
 				res, err := c.call(ctx, llm.Request{System: solveSystem, Messages: user(it.prompt), MaxTokens: 4096})
 				if err != nil {
-					c.rate("iq."+it.cat, false)
-					return err
+					return err // a failed call is not a wrong answer
 				}
 				c.rate("iq."+it.cat, grade(it, res.Text))
 				// Whether the model shows its reasoning is a family trait (and a

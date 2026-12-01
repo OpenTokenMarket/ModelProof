@@ -13,7 +13,7 @@ func speedJobs(tier Tier) []job {
 	n := map[Tier]int{Quick: 1, Standard: 3, Deep: 5}[tier]
 	var jobs []job
 	for range n {
-		jobs = append(jobs, job{phase: "speed", in: 40, out: 450, run: func(ctx context.Context, c *collector) error {
+		jobs = append(jobs, job{phase: "speed", in: 40, out: 450, secs: 6, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{
 				Messages:  user("Count from 1 to 150, numbers separated by single spaces. Output nothing else."),
 				MaxTokens: 800,

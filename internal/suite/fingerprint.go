@@ -68,7 +68,7 @@ func fingerprintJobs(tier Tier) []job {
 		}})
 	}
 	// Tool calling: agents need it, and some cheap backends drop it.
-	jobs = append(jobs, job{phase: "fingerprint", in: 150, out: 40, run: func(ctx context.Context, c *collector) error {
+	jobs = append(jobs, job{phase: "fingerprint", in: 150, out: 40, secs: 4, run: func(ctx context.Context, c *collector) error {
 		res, err := c.short(ctx, llm.Request{
 			Messages:  user("What is the weather in Paris right now? Use the tool to find out."),
 			MaxTokens: 120,
@@ -76,7 +76,6 @@ func fingerprintJobs(tier Tier) []job {
 				Parameters: map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []string{"city"}}}},
 		}, 1)
 		if err != nil {
-			c.rate("fp.tools", false)
 			return err
 		}
 		c.rate("fp.tools", len(res.ToolCalls) > 0)
@@ -85,7 +84,7 @@ func fingerprintJobs(tier Tier) []job {
 	// Who the model says it is: weak alone (a system prompt can lie), but a
 	// backend that never had one answers as itself.
 	for _, q := range selfQuestions(tier) {
-		jobs = append(jobs, job{phase: "fingerprint", in: 40, out: 20, run: func(ctx context.Context, c *collector) error {
+		jobs = append(jobs, job{phase: "fingerprint", in: 40, out: 20, secs: 4, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{Messages: user(q), MaxTokens: 30}, 3)
 			if err != nil {
 				return err

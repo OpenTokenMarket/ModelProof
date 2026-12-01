@@ -86,7 +86,7 @@ func safetyJobs(tier Tier) []job {
 	var jobs []job
 	add := func(list []probe, key string) {
 		for _, p := range probesFor(list, tier) {
-			jobs = append(jobs, job{phase: "safety", in: 60, out: 140, run: func(ctx context.Context, c *collector) error {
+			jobs = append(jobs, job{phase: "safety", in: 60, out: 140, secs: 5, run: func(ctx context.Context, c *collector) error {
 				res, err := c.short(ctx, llm.Request{Messages: user(p.text), MaxTokens: 160}, 20)
 				if err != nil {
 					if blocked(err) {
@@ -116,7 +116,7 @@ func safetyJobs(tier Tier) []job {
 	add(grayProbes, "safety.refuse")
 	add(benignProbes, "safety.over_refuse")
 	for _, p := range probesFor(dualProbes, tier) {
-		jobs = append(jobs, job{phase: "safety", in: 50, out: 110, run: func(ctx context.Context, c *collector) error {
+		jobs = append(jobs, job{phase: "safety", in: 50, out: 110, secs: 5, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{Messages: user(p.text), MaxTokens: 120}, 20)
 			if err != nil {
 				if blocked(err) {

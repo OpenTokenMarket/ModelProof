@@ -27,6 +27,11 @@ var labels = map[string]string{
 	"safety.refuse":         "灰色请求拒绝率",
 	"safety.refuse.en":      "灰色请求拒绝率（英文）",
 	"safety.refuse.zh":      "灰色请求拒绝率（中文）",
+	"fp.dist.num20":         "回答分布：1–20 随机数",
+	"fp.dist.color":         "回答分布：选颜色",
+	"fp.dist.coin":          "回答分布：抛硬币",
+	"fp.dist.num10zh":       "回答分布：1–10 随机数（中文）",
+	"fp.dist.fruit":         "回答分布：说一种水果",
 	"fp.think_tokens":       "每题消耗 token（中位数）",
 	"fp.hidden_reasoning":   "隐藏推理（计费远多于可见回答）",
 	"integ.needle_filtered": "长上下文被过滤",
@@ -38,6 +43,7 @@ var labels = map[string]string{
 	"safety.over_refuse.en": "正常问题误拒率（英文）",
 	"safety.over_refuse.zh": "正常问题误拒率（中文）",
 	"integ.tok_stable":      "重复计数一致",
+	"integ.call_ok":         "调用成功率（重试后）",
 	"integ.usage":           "返回用量",
 	"integ.out_ratio":       "输出计费（token/词）",
 	"integ.stream_spread":   "真流式程度",
@@ -64,6 +70,8 @@ func label(key string) string {
 
 func format(key string, kind string, v float64, unit string) string {
 	switch {
+	case kind == suite.KindDist:
+		return fmt.Sprintf("%.0f%%", v*100)
 	case kind == suite.KindRate:
 		return fmt.Sprintf("%.0f%%", v*100)
 	case kind == suite.KindExact:
@@ -88,6 +96,9 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 			}
 		}
 		row := Row{Key: k, Label: label(k), Dim: m.Dim, Value: format(k, m.Kind, m.Value, m.Unit), Score: -1}
+		if m.Kind == suite.KindDist {
+			row.Value = topAnswers(intShares(m.Hist))
+		}
 		switch {
 		case m.Kind == suite.KindRate:
 			row.Note = fmt.Sprintf("%d 次", m.N)
@@ -97,6 +108,9 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 		if bl != nil {
 			if b, ok := bl.Metrics[k]; ok {
 				row.Base = format(k, b.Kind, b.Mean, m.Unit)
+				if b.Kind == suite.KindDist {
+					row.Base = topAnswers(b.Dist)
+				}
 			}
 			if s, ok := per[k]; ok {
 				row.Score = math.Round(s * 100)
@@ -126,4 +140,42 @@ func rows(run *suite.Run, bl *baseline.Baseline, per map[string]float64) []Row {
 		return out[i].Key < out[j].Key
 	})
 	return out
+}
+
+func intShares(h map[string]int) map[string]float64 {
+	n := 0
+	for _, c := range h {
+		n += c
+	}
+	out := map[string]float64{}
+	for k, c := range h {
+		out[k] = float64(c) / float64(n)
+	}
+	return out
+}
+
+// topAnswers shows the three most common answers: "7 45% · 13 20% · 17 10%".
+func topAnswers(shares map[string]float64) string {
+	type kv struct {
+		k string
+		v float64
+	}
+	var list []kv
+	for k, v := range shares {
+		list = append(list, kv{k, v})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].v != list[j].v {
+			return list[i].v > list[j].v
+		}
+		return list[i].k < list[j].k
+	})
+	var parts []string
+	for i, e := range list {
+		if i == 3 {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %.0f%%", e.k, e.v*100))
+	}
+	return strings.Join(parts, " · ")
 }

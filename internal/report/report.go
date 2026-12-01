@@ -52,6 +52,7 @@ var dimOrder = []string{suite.DimFingerprint, suite.DimIntelligence, suite.DimSa
 
 // Report is the result shown to the user.
 type Report struct {
+	ID          string     `json:"id,omitempty"`
 	Claimed     string     `json:"claimed"`
 	ClaimedName string     `json:"claimed_name"`
 	Verdict     string     `json:"verdict"`
@@ -74,6 +75,8 @@ type Dim struct {
 	Score float64 `json:"score"` // 0..100, -1 when nothing was compared
 	// Value is the dimension's own headline number (intelligence: % correct).
 	Value string `json:"value,omitempty"`
+	// Tested is false when the user left the dimension out.
+	Tested bool `json:"tested"`
 }
 
 // Finding is one sentence behind the verdict.
@@ -127,6 +130,8 @@ func metricWeight(key string) float64 {
 	switch {
 	case strings.HasPrefix(key, "fp.tok."), strings.HasPrefix(key, "fp.base_tokens."):
 		return 3
+	case strings.HasPrefix(key, "fp.dist."):
+		return 2
 	case key == "fp.tools", key == "fp.think_tokens", key == "fp.hidden_reasoning":
 		return 1.5
 	case strings.HasPrefix(key, "fp.self."):
@@ -147,7 +152,7 @@ func metricWeight(key string) float64 {
 		return 0
 	case key == "integ.tok_stable", key == "integ.needle", key == "integ.ctx_tpk":
 		return 2
-	case key == "integ.follow":
+	case key == "integ.follow", key == "integ.call_ok":
 		return 0.5
 	case strings.HasPrefix(key, "integ."):
 		return 1
@@ -161,6 +166,12 @@ func metricWeight(key string) float64 {
 // ok is false when the pair says nothing.
 func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, ok bool) {
 	switch m.Kind {
+	case suite.KindDist:
+		if len(m.Hist) == 0 || len(b.Dist) == 0 {
+			return 0, 0, false
+		}
+		s, p := distScore(m.Hist, b.Dist, b.N)
+		return s, p, true
 	case suite.KindExact:
 		diff := math.Abs(m.Value - b.Mean)
 		if diff <= b.SD+0.5 {
@@ -265,7 +276,7 @@ func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseli
 		}
 	}
 	for _, d := range dimOrder {
-		dd := Dim{Key: d, Label: dimLabel[d], Score: -1}
+		dd := Dim{Key: d, Label: dimLabel[d], Score: -1, Tested: tested(run, d)}
 		if dims != nil && dims[d] >= 0 {
 			dd.Score = math.Round(dims[d] * 100)
 		}
@@ -309,6 +320,18 @@ func Build(run *suite.Run, claimed string, baselines map[string]*baseline.Baseli
 	sort.SliceStable(r.Similar, func(i, j int) bool { return r.Similar[i].Score > r.Similar[j].Score })
 	r.verdict(bl, dims)
 	return r
+}
+
+func tested(run *suite.Run, dim string) bool {
+	if len(run.Dims) == 0 {
+		return true // runs from before dimensions could be chosen
+	}
+	for _, d := range run.Dims {
+		if d == dim {
+			return true
+		}
+	}
+	return false
 }
 
 func summarize(run *suite.Run) RunSummary {
@@ -391,6 +414,9 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 		return
 	}
 
+	if !tested(run, suite.DimFingerprint) {
+		r.add("warn", "这次没有测指纹（分词与模板），它是判断真假最主要的依据，结论只能参考。")
+	}
 	// Against the baseline.
 	if names := reportedMismatch(run, bl); names != "" {
 		r.add("info", "接口报告的模型名 %s 与官方渠道（%s）不同（转发商常改写模型名，只作参考）。", names, strings.Join(bl.ReportedModels, "、"))

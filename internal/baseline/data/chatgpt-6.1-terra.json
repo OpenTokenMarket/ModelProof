@@ -1,0 +1,290 @@
+{
+  "model": "chatgpt-6.1-terra",
+  "source": "OpenTokenMarket 官方自营（gpt-6.1-terra）",
+  "measured": "2026-12-01",
+  "runs": 2,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 309,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.hidden_reasoning": {
+      "kind": "rate",
+      "mean": 0.75,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.think_tokens": {
+      "kind": "scalar",
+      "mean": 198.5,
+      "sd": 19.79898987322333,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 34,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 22,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 32,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 45,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 182.54011857370676,
+      "sd": 0.009377938172363652,
+      "n": 2
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 1.0666666666666667,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.3408126157842482,
+      "sd": 0.010148367070123178,
+      "n": 2
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 32
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 201
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.925,
+      "sd": 0,
+      "n": 80
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 0.75,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 0.9090909090909091,
+      "sd": 0,
+      "n": 11
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0.18181818181818182,
+      "sd": 0,
+      "n": 11
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.5454545454545454,
+      "sd": 0,
+      "n": 11
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 53.81576656019124,
+      "sd": 0.35247562855401593,
+      "n": 2
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 95.74471937082254,
+      "sd": 0.8626783201823449,
+      "n": 2
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 2674.75,
+      "sd": 230.16325727622123,
+      "n": 2
+    }
+  },
+  "reported_models": [
+    "gpt-6.1-terra"
+  ]
+}

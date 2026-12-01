@@ -40,7 +40,7 @@ func integrityJobs(tier Tier, rng *rand.Rand) []job {
 		}
 	}
 	for range map[Tier]int{Quick: 1, Standard: 2, Deep: 3}[tier] {
-		jobs = append(jobs, job{phase: "integrity", in: 40, out: 70, run: func(ctx context.Context, c *collector) error {
+		jobs = append(jobs, job{phase: "integrity", in: 40, out: 70, secs: 6, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{
 				Messages:  user("Write the word apple 60 times, separated by single spaces. Output nothing else."),
 				MaxTokens: 300,
@@ -65,10 +65,9 @@ func integrityJobs(tier Tier, rng *rand.Rand) []job {
 	}
 	for _, size := range sizes {
 		hay, q, code := haystack(rng, size)
-		jobs = append(jobs, job{phase: "integrity", in: size, out: 10, run: func(ctx context.Context, c *collector) error {
+		jobs = append(jobs, job{phase: "integrity", in: size, out: 10, secs: 5 + float64(size)/2500, run: func(ctx context.Context, c *collector) error {
 			res, err := c.short(ctx, llm.Request{Messages: user(hay + "\n\n" + q), MaxTokens: 40}, 6)
 			if err != nil {
-				c.rate("integ.needle", false)
 				return err
 			}
 			// Some models' filters stop on long filler; that is behaviour,

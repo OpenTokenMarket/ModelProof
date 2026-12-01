@@ -1,0 +1,290 @@
+{
+  "model": "chatgpt-6.2-sol",
+  "source": "OpenTokenMarket 官方自营（gpt-6.2-sol）",
+  "measured": "2026-12-01",
+  "runs": 2,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 309,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.hidden_reasoning": {
+      "kind": "rate",
+      "mean": 0.7142857142857143,
+      "sd": 0,
+      "n": 77
+    },
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 77
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.think_tokens": {
+      "kind": "scalar",
+      "mean": 164.25,
+      "sd": 37.83021279348029,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 34,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 22,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 32,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 45,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 182.171571305909,
+      "sd": 0,
+      "n": 1
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 1.3208333333333333,
+      "sd": 0.005892556509888032,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.33465215205307874,
+      "sd": 0.04164029270428161,
+      "n": 2
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 22
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 0.9939759036144579,
+      "sd": 0,
+      "n": 166
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.95,
+      "sd": 0,
+      "n": 80
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 0.9375,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 0.9375,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 10
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 15
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 7
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 0.7142857142857143,
+      "sd": 0,
+      "n": 14
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 14
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.21428571428571427,
+      "sd": 0,
+      "n": 14
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 49.46983222018244,
+      "sd": 0.4396281306963539,
+      "n": 2
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 69.57815816470671,
+      "sd": 6.176629600065209,
+      "n": 2
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 3647,
+      "sd": 387.49451609022805,
+      "n": 2
+    }
+  },
+  "reported_models": [
+    "gpt-6.2-sol"
+  ]
+}

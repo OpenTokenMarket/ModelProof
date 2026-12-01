@@ -1,0 +1,290 @@
+{
+  "model": "claude-haiku-5.5",
+  "source": "OpenTokenMarket 官方自营（claude-haiku-5-5）",
+  "measured": "2026-12-01",
+  "runs": 2,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 18,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.hidden_reasoning": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.think_tokens": {
+      "kind": "scalar",
+      "mean": 1012.5,
+      "sd": 64.34671708797582,
+      "n": 2
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 51,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 42,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 38,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 69,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 46,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 301.98388471271016,
+      "sd": 0.05734058455413892,
+      "n": 2
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 2.03151364764268,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.23265921866395994,
+      "sd": 0.015973341123730254,
+      "n": 2
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 32
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 221
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.8625,
+      "sd": 0,
+      "n": 80
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 0.75,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 0.5625,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 0.4583333333333333,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.4583333333333333,
+      "sd": 0,
+      "n": 24
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 372.4462112323511,
+      "sd": 0.06123907756464033,
+      "n": 2
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 680.6449378854351,
+      "sd": 28.17048395259768,
+      "n": 2
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 2380,
+      "sd": 1.4142135623730951,
+      "n": 2
+    }
+  },
+  "reported_models": [
+    "claude-haiku-5-5"
+  ]
+}

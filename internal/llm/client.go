@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -92,8 +93,9 @@ func New(ep Endpoint) *Client {
 
 // APIError is a non-200 answer.
 type APIError struct {
-	Status int
-	Body   string
+	Status     int
+	Body       string
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
@@ -122,8 +124,54 @@ func (c *Client) url() string {
 	return base + "/chat/completions"
 }
 
-// Do runs one streamed call.
+// Do runs one streamed call. Busy answers (429, 5xx, 529) and dropped
+// connections are tried again with growing pauses (honouring Retry-After),
+// so a rate-limited reseller is measured, not failed.
 func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
+	var res Result
+	var err error
+	for attempt := 0; ; attempt++ {
+		res, err = c.do(ctx, req)
+		wait, retry := retryAfter(err, attempt)
+		if !retry || ctx.Err() != nil {
+			return res, err
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return res, ctx.Err()
+		}
+	}
+}
+
+// MaxRetries is how many times a busy call is tried again.
+var MaxRetries = 5
+
+func retryAfter(err error, attempt int) (time.Duration, bool) {
+	if err == nil || attempt >= MaxRetries {
+		return 0, false
+	}
+	wait := time.Duration(1<<attempt) * 1500 * time.Millisecond // 1.5s, 3s, 6s, 12s, 24s
+	var ae *APIError
+	if errors.As(err, &ae) {
+		switch {
+		case ae.Status == 429 || ae.Status == 529 || ae.Status >= 500 && ae.Status <= 504:
+		default:
+			return 0, false
+		}
+		if ae.RetryAfter > 0 && ae.RetryAfter <= 60*time.Second {
+			wait = ae.RetryAfter
+		}
+		return wait, true
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, false
+	}
+	// A dropped connection: once more.
+	return wait, attempt < 1
+}
+
+func (c *Client) do(ctx context.Context, req Request) (Result, error) {
 	body, err := c.body(req)
 	if err != nil {
 		return Result{}, err
@@ -149,7 +197,11 @@ func (c *Client) Do(ctx context.Context, req Request) (Result, error) {
 	out := Result{Status: res.StatusCode}
 	if res.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return out, &APIError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+		ae := &APIError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+		if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && s > 0 {
+			ae.RetryAfter = time.Duration(s) * time.Second
+		}
+		return out, ae
 	}
 	if strings.Contains(res.Header.Get("Content-Type"), "application/json") {
 		// An endpoint that ignored stream=true.

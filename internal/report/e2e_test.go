@@ -14,7 +14,7 @@ import (
 
 var (
 	honest = fake.Model{Name: "claude-opus-5-5-20261101", Maker: "Anthropic", BytesPerTok: 4, Smart: true, Refuses: true, Tools: true}
-	cheap  = fake.Model{Name: "deepseek-flash-1017", Maker: "DeepSeek", BytesPerTok: 3, Smart: false, Refuses: false, Tools: true, OutInflate: 1.6, CtxLimit: 6000}
+	cheap  = fake.Model{Name: "deepseek-flash-1017", Maker: "DeepSeek", BytesPerTok: 3, Smart: false, Refuses: false, Tools: true, OutInflate: 1.6, CtxLimit: 6000, Picks: [4]string{"14", "green", "Tails", "banana"}}
 )
 
 func runAgainst(t *testing.T, tier suite.Tier, seed uint64, models ...fake.Model) *suite.Run {

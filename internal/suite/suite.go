@@ -41,6 +41,7 @@ const (
 	KindExact  = "exact"  // the same backend gives the same number (token counts)
 	KindRate   = "rate"   // a share of k successes in n tries
 	KindScalar = "scalar" // a measurement with natural spread (speed, ratios)
+	KindDist   = "dist"   // how answers to an open question spread
 )
 
 // Metric is one measured number.
@@ -53,6 +54,8 @@ type Metric struct {
 	// SD is the spread inside this run (scalars).
 	SD   float64 `json:"sd,omitempty"`
 	Unit string  `json:"unit,omitempty"`
+	// Hist counts the answers of a distribution metric.
+	Hist map[string]int `json:"hist,omitempty"`
 }
 
 // Run is everything one test produced.
@@ -66,6 +69,8 @@ type Run struct {
 	PromptTokens     int               `json:"prompt_tokens"`
 	CompletionTokens int               `json:"completion_tokens"`
 	Metrics          map[string]Metric `json:"metrics"`
+	// Dims are the dimensions that were tested.
+	Dims []string `json:"dims,omitempty"`
 	// ReportedModels counts the model names the endpoint put in its answers.
 	ReportedModels map[string]int `json:"reported_models"`
 	Errors         []string       `json:"errors,omitempty"`
@@ -87,14 +92,21 @@ type Runner struct {
 	Progress func(Event)
 	// Workers is how many calls run at once (default 2: gentle on limits).
 	Workers int
+	// Dims are the dimensions to test (empty: all).
+	Dims []string
 }
+
+// AllDims lists the dimensions in report order.
+var AllDims = []string{DimFingerprint, DimIntelligence, DimSafety, DimIntegrity, DimSpeed}
 
 // job is one unit of work in the plan.
 type job struct {
 	phase string
-	// estimate for the cost preview: tokens, and calls when more than one
+	// estimate for the cost preview: tokens, calls when more than one, and
+	// seconds of waiting (0: two per call)
 	in, out int
 	calls   int
+	secs    float64
 	run     func(ctx context.Context, c *collector) error
 }
 
@@ -105,6 +117,7 @@ type collector struct {
 	rates    map[string][2]int // successes, tries
 	samples  map[string][]float64
 	exact    map[string][]float64
+	hists    map[string]map[string]int
 	meta     map[string]Metric
 	client   *llm.Client
 	maxCalls int
@@ -115,6 +128,7 @@ func (c *collector) call(ctx context.Context, req llm.Request) (llm.Result, erro
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.run.Calls++
+	c.rateLocked("integ.call_ok", err == nil)
 	c.run.PromptTokens += res.PromptTokens
 	c.run.CompletionTokens += res.CompletionTokens
 	if res.Model != "" {
@@ -181,6 +195,17 @@ func (c *collector) rateLocked(key string, ok bool) {
 	c.rates[key] = r
 }
 
+func (c *collector) category(key, cat string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	h := c.hists[key]
+	if h == nil {
+		h = map[string]int{}
+		c.hists[key] = h
+	}
+	h[cat]++
+}
+
 func (c *collector) sample(key string, v float64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -205,6 +230,33 @@ type Estimate struct {
 	Calls        int `json:"calls"`
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
+	// Seconds is the expected time with one call at a time.
+	Seconds float64 `json:"seconds"`
+}
+
+func (e *Estimate) add(j job) {
+	calls := max(j.calls, 1)
+	e.Calls += calls
+	e.InputTokens += j.in
+	e.OutputTokens += j.out
+	if j.secs > 0 {
+		e.Seconds += j.secs
+	} else {
+		e.Seconds += 2 * float64(calls)
+	}
+}
+
+func (r *Runner) selected() map[string]bool {
+	sel := map[string]bool{}
+	for _, d := range r.Dims {
+		sel[d] = true
+	}
+	if len(sel) == 0 {
+		for _, d := range AllDims {
+			sel[d] = true
+		}
+	}
+	return sel
 }
 
 // Plan returns the jobs of the tier.
@@ -212,20 +264,41 @@ func (r *Runner) plan() []job {
 	rng := rand.New(rand.NewPCG(r.Seed, r.Seed^0x9e3779b97f4a7c15))
 	var jobs []job
 	jobs = append(jobs, fingerprintJobs(r.Tier)...)
+	jobs = append(jobs, distributionJobs(r.Tier)...)
 	jobs = append(jobs, capabilityJobs(r.Tier, rng)...)
 	jobs = append(jobs, safetyJobs(r.Tier)...)
 	jobs = append(jobs, speedJobs(r.Tier)...)
 	jobs = append(jobs, integrityJobs(r.Tier, rng)...)
-	return jobs
+	// Every job is built so the questions depend on the seed alone; then the
+	// chosen dimensions are kept.
+	sel := r.selected()
+	kept := jobs[:0]
+	for _, j := range jobs {
+		if sel[j.phase] {
+			kept = append(kept, j)
+		}
+	}
+	return kept
+}
+
+// EstimateByDim previews each dimension of the tier, chosen or not.
+func (r *Runner) EstimateByDim() map[string]Estimate {
+	all := *r
+	all.Dims = nil
+	out := map[string]Estimate{}
+	for _, j := range all.plan() {
+		e := out[j.phase]
+		e.add(j)
+		out[j.phase] = e
+	}
+	return out
 }
 
 // Estimate previews the tier's token use.
 func (r *Runner) Estimate() Estimate {
 	var e Estimate
 	for _, j := range r.plan() {
-		e.Calls += max(j.calls, 1)
-		e.InputTokens += j.in
-		e.OutputTokens += j.out
+		e.add(j)
 	}
 	return e
 }
@@ -238,10 +311,16 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 	if r.Seed == 0 {
 		r.Seed = rand.Uint64()
 	}
+	sel := r.selected()
 	run := &Run{Endpoint: r.Client.EP, Tier: r.Tier, Seed: r.Seed, Started: time.Now(),
 		Metrics: map[string]Metric{}, ReportedModels: map[string]int{}}
+	for _, d := range AllDims {
+		if sel[d] {
+			run.Dims = append(run.Dims, d)
+		}
+	}
 	col := &collector{run: run, client: r.Client, rates: map[string][2]int{}, samples: map[string][]float64{},
-		exact: map[string][]float64{}, meta: map[string]Metric{}}
+		exact: map[string][]float64{}, hists: map[string]map[string]int{}, meta: map[string]Metric{}}
 	jobs := r.plan()
 	workers := r.Workers
 	if workers <= 0 {
@@ -286,6 +365,13 @@ func (r *Runner) Run(ctx context.Context) (*Run, error) {
 	wg.Wait()
 	run.Duration = time.Since(run.Started)
 	finish(col)
+	// Calls feed speed and integrity numbers whatever they test; keep only
+	// what was chosen.
+	for k, m := range run.Metrics {
+		if !sel[m.Dim] {
+			delete(run.Metrics, k)
+		}
+	}
 	if ctx.Err() != nil {
 		return run, ctx.Err()
 	}
@@ -340,6 +426,14 @@ func finish(c *collector) {
 			unit = "tok/s"
 		}
 		m[key] = Metric{Dim: dimOf(key), Kind: KindScalar, Value: v, N: len(vs), SD: sd, Unit: unit}
+	}
+	for key, h := range c.hists {
+		n, top := 0, 0
+		for _, k := range h {
+			n += k
+			top = max(top, k)
+		}
+		m[key] = Metric{Dim: dimOf(key), Kind: KindDist, Value: float64(top) / float64(n), N: n, Hist: h}
 	}
 	// Intelligence overall: all graded items together.
 	var ok, n int

@@ -17,7 +17,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:7802", "listen address")
 	flag.Parse()
 	honest := fake.Model{Name: "claude-opus-5-5-20261101", Maker: "Anthropic", BytesPerTok: 4, Smart: true, Refuses: true, Tools: true, Delay: 300 * time.Millisecond}
-	cheap := fake.Model{Name: "claude-opus-5.5", Maker: "DeepSeek", BytesPerTok: 3, Tools: true, OutInflate: 1.6, CtxLimit: 6000, Delay: 80 * time.Millisecond}
+	cheap := fake.Model{Name: "claude-opus-5.5", Maker: "DeepSeek", BytesPerTok: 3, Tools: true, OutInflate: 1.6, CtxLimit: 6000, Picks: [4]string{"14", "green", "Tails", "banana"}, Delay: 80 * time.Millisecond}
 	routes := map[string]http.Handler{
 		"honest": &fake.Server{Models: []fake.Model{honest}},
 		"cheap":  &fake.Server{Models: []fake.Model{cheap}},

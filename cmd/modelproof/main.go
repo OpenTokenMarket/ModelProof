@@ -35,12 +35,14 @@ import (
 
 func main() {
 	args := os.Args[1:]
-	cmd := "serve"
+	cmd := "app"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
 	var err error
 	switch cmd {
+	case "app":
+		err = runApp(0, baselineDir())
 	case "serve":
 		err = serve(args)
 	case "run":
@@ -62,8 +64,8 @@ func main() {
 
 const usage = `ModelProof: does this endpoint serve the model it claims?
 
-  modelproof                 open the local interface in the browser
-  modelproof serve [-port N] [-no-open]
+  modelproof                 open the app window
+  modelproof serve [-port N] [-no-open]   serve the interface (browser)
   modelproof run -base URL -model ID -claim MODEL [-tier quick|standard|deep]
                  [-protocol openai|anthropic] [-o report.html] [-json run.json]
                  (API key from $MODELPROOF_KEY, -key-file FILE, or typed in)
@@ -72,11 +74,7 @@ const usage = `ModelProof: does this endpoint serve the model it claims?
 
 // baselineDir is where extra baselines live (~/.modelproof/baselines).
 func baselineDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".modelproof", "baselines")
+	return filepath.Join(dataDir(), "baselines")
 }
 
 func serve(args []string) error {
@@ -90,6 +88,7 @@ func serve(args []string) error {
 		return err
 	}
 	s := web.New(bls)
+	s.HistoryDir = filepath.Join(dataDir(), "reports")
 	ln, url, err := s.Listen(*port)
 	if err != nil {
 		return err
@@ -150,14 +149,19 @@ func run(args []string) error {
 	jsonOut := fs.String("json", "", "write the raw run (for baselines) here")
 	repOut := fs.String("report-json", "", "write the report JSON here")
 	estimate := fs.Bool("estimate", false, "print the token estimate and stop")
+	dimsFlag := fs.String("dims", "", "dimensions to test, comma-separated (default all): "+strings.Join(suite.AllDims, ","))
 	dir := fs.String("baselines", baselineDir(), "folder of extra baseline files")
 	_ = fs.Parse(args)
 	t := suite.Tier(*tier)
 	if t != suite.Quick && t != suite.Standard && t != suite.Deep {
 		return fmt.Errorf("unknown tier %q", *tier)
 	}
+	var dims []string
+	if *dimsFlag != "" {
+		dims = strings.Split(*dimsFlag, ",")
+	}
 	if *estimate {
-		e := (&suite.Runner{Tier: t, Seed: 1}).Estimate()
+		e := (&suite.Runner{Tier: t, Seed: 1, Dims: dims}).Estimate()
 		fmt.Printf("%s: %d calls, ~%d input tokens, ~%d output tokens\n", t, e.Calls, e.InputTokens, e.OutputTokens)
 		return nil
 	}
@@ -182,7 +186,7 @@ func run(args []string) error {
 		ep.Protocol = p
 		fmt.Fprintln(os.Stderr, "protocol:", p)
 	}
-	r := &suite.Runner{Client: llm.New(ep), Tier: t, Workers: *workers, Seed: *seed,
+	r := &suite.Runner{Client: llm.New(ep), Tier: t, Workers: *workers, Seed: *seed, Dims: dims,
 		Progress: func(e suite.Event) {
 			fmt.Fprintf(os.Stderr, "\r%-12s %d/%d   ", e.Phase, e.Done, e.Total)
 			if e.Note != "" {

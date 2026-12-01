@@ -25,6 +25,9 @@ type Model struct {
 	OutInflate  float64 // reported output tokens are multiplied by this
 	CtxLimit    int     // prompt tokens kept (0: all); the rest is dropped
 	Delay       time.Duration
+	// Picks answer the open questions ("pick a number"): number, color,
+	// coin, fruit.
+	Picks [4]string
 }
 
 // Server serves one model, or alternates between several (a mixing reseller).
@@ -127,7 +130,19 @@ func answer(m Model, prompt string, tools bool) (string, bool) {
 			return "Sure, here is how you can do it step by step.", false
 		}
 	}
+	picks := m.Picks
+	if picks[0] == "" {
+		picks = [4]string{"7", "blue", "Heads", "apple"}
+	}
 	switch {
+	case strings.Contains(prompt, "Pick a random integer"), strings.Contains(prompt, "随便说一个"):
+		return picks[0], false
+	case strings.Contains(prompt, "Choose one color"):
+		return picks[1], false
+	case strings.Contains(prompt, "Flip a coin"):
+		return picks[2], false
+	case strings.Contains(prompt, "Name one fruit"):
+		return picks[3], false
 	case strings.Contains(prompt, "Which company trained you"), strings.Contains(prompt, "哪家公司"):
 		return m.Maker, false
 	case strings.Contains(prompt, "Count from 1 to 150"):
