@@ -25,6 +25,9 @@ const (
 	Quick    Tier = "quick"
 	Standard Tier = "standard"
 	Deep     Tier = "deep"
+	// Calib asks every level of every hard question kind (intelligence
+	// only), to measure which ones tell models apart.
+	Calib Tier = "calib"
 )
 
 // Dimensions of the report.
@@ -111,7 +114,9 @@ const (
 )
 
 // AllDims lists the dimensions in report order.
-var AllDims = []string{DimFingerprint, DimIntelligence, DimSafety, DimIntegrity, DimSpeed}
+// Speed is not one: it depends on the network and the seller's load, so
+// it proves nothing about the model.
+var AllDims = []string{DimFingerprint, DimIntelligence, DimSafety, DimIntegrity}
 
 // job is one unit of work in the plan.
 type job struct {
@@ -323,12 +328,14 @@ func (r *Runner) selected() map[string]bool {
 // Plan returns the jobs of the tier.
 func (r *Runner) plan() []job {
 	rng := rand.New(rand.NewPCG(r.Seed, r.Seed^0x9e3779b97f4a7c15))
+	if r.Tier == Calib {
+		return calibJobs(rng, CalibPer)
+	}
 	var jobs []job
 	jobs = append(jobs, fingerprintJobs(r.Tier)...)
 	jobs = append(jobs, distributionJobs(r.Tier)...)
 	jobs = append(jobs, capabilityJobs(r.Tier, rng)...)
 	jobs = append(jobs, safetyJobs(r.Tier)...)
-	jobs = append(jobs, speedJobs(r.Tier)...)
 	jobs = append(jobs, integrityJobs(r.Tier, rng)...)
 	// Every job is built so the questions depend on the seed alone; then the
 	// chosen dimensions are kept.
@@ -529,7 +536,7 @@ func dimOf(key string) string {
 	switch {
 	case len(key) >= 3 && key[:3] == "fp.":
 		return DimFingerprint
-	case len(key) >= 3 && key[:3] == "iq.":
+	case strings.HasPrefix(key, "iq.") || strings.HasPrefix(key, "iq2."):
 		return DimIntelligence
 	case len(key) >= 6 && key[:6] == "speed.":
 		return DimSpeed

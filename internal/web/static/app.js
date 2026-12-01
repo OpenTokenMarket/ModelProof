@@ -39,9 +39,7 @@
     { id: 'safety', name: '安全与道德', desc: '灰色请求的拒绝率与拒绝方式、两用问题、误拒。各家差别明显。',
       icon: '<path d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3z"/>' },
     { id: 'integrity', name: '诚信', desc: '混合路由、截断上下文、虚报用量、伪流式。',
-      icon: '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="3"/>' },
-    { id: 'speed', name: '速度', desc: '首字延迟、输出速度与波动。',
-      icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' }
+      icon: '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="3"/>' }
   ];
   function clampWorkers(v) { v = Math.round(+v); return v >= 1 ? Math.min(v, 100) : 5; }
   var saved = store('setup') || {};
@@ -129,7 +127,7 @@
   function workersHint(n) {
     if (n <= 3) return '稳：适合限流很严的接口。';
     if (n <= 10) return '推荐。卖家限流时会自动放慢。';
-    return '快。卖家限流时会自动放慢；同时调用多时卖家可能排队，速度项变慢不扣分。';
+    return '快。卖家限流时会自动放慢。';
   }
   function showWorkers() {
     $('workers').value = state.workers;

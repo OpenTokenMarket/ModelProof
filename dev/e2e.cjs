@@ -23,8 +23,8 @@ async function fill(page, o) {
     const wk = document.getElementById('workers'); wk.value = o.workers || 5;
     wk.dispatchEvent(new Event('input')); wk.dispatchEvent(new Event('change'));
     // test items
-    const want = o.dims || ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
-    const ids = ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
+    const want = o.dims || ['fingerprint', 'intelligence', 'safety', 'integrity'];
+    const ids = ['fingerprint', 'intelligence', 'safety', 'integrity'];
     document.querySelectorAll('.dim-opt input').forEach((inp, i) => {
       if (inp.checked !== want.includes(ids[i])) inp.click();
     });

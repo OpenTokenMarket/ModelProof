@@ -25,6 +25,8 @@ type item struct {
 	answer string
 	// numeric answers compare as numbers ("1,234" = "1234").
 	numeric bool
+	// check, when set, grades the extracted answer instead.
+	check func(got string) bool
 }
 
 const solveSystem = "Solve the problem carefully. You may think step by step. End your reply with the final answer alone inside <answer></answer>."
@@ -77,6 +79,14 @@ func normalize(s string) string {
 }
 
 func grade(it item, text string) bool {
+	if it.check != nil {
+		// Lists and texts span lines: the tag, else the whole reply.
+		got := strings.TrimSpace(text)
+		if m := answerTag.FindAllStringSubmatch(text, -1); len(m) > 0 {
+			got = strings.TrimSpace(m[len(m)-1][1])
+		}
+		return it.check(got)
+	}
 	got := normalize(extract(text))
 	want := normalize(it.answer)
 	if it.numeric {

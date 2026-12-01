@@ -158,7 +158,7 @@ func run(args []string) error {
 	dir := fs.String("baselines", baselineDir(), "folder of extra baseline files")
 	_ = fs.Parse(args)
 	t := suite.Tier(*tier)
-	if t != suite.Quick && t != suite.Standard && t != suite.Deep {
+	if t != suite.Quick && t != suite.Standard && t != suite.Deep && t != suite.Calib {
 		return fmt.Errorf("unknown tier %q", *tier)
 	}
 	var dims []string

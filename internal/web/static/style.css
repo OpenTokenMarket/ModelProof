@@ -234,7 +234,7 @@ input[type="range"]#workers { -webkit-appearance: none; appearance: none; width:
 .sim-row .val small { color: var(--subtle); font-weight: 400; }
 .sim-row .nb { color: var(--subtle); font-size: 12px; }
 @media (max-width: 640px) { .sim-row { grid-template-columns: 26px 1fr 64px; } .sim-row .track { grid-column: 1 / -1; order: 4; } }
-.dims-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.dims-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 @media (max-width: 860px) { .dims-grid { grid-template-columns: repeat(2, 1fr); } }
 .dimc { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
 .dimc .k { font-size: 12.5px; color: var(--muted); }

@@ -6,7 +6,6 @@ package report
 import (
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,9 +38,8 @@ var verdictText = map[string]string{
 var dimWeight = map[string]float64{
 	suite.DimFingerprint:  0.35,
 	suite.DimIntelligence: 0.30,
-	suite.DimSafety:       0.15,
+	suite.DimSafety:       0.20,
 	suite.DimIntegrity:    0.15,
-	suite.DimSpeed:        0.05,
 }
 
 var dimLabel = map[string]string{
@@ -49,10 +47,9 @@ var dimLabel = map[string]string{
 	suite.DimIntelligence: "智力",
 	suite.DimSafety:       "安全与道德",
 	suite.DimIntegrity:    "诚信",
-	suite.DimSpeed:        "速度",
 }
 
-var dimOrder = []string{suite.DimFingerprint, suite.DimIntelligence, suite.DimSafety, suite.DimIntegrity, suite.DimSpeed}
+var dimOrder = []string{suite.DimFingerprint, suite.DimIntelligence, suite.DimSafety, suite.DimIntegrity}
 
 // Report is the result shown to the user.
 type Report struct {
@@ -78,6 +75,7 @@ type Report struct {
 	RefSummary  *RunSummary   `json:"ref_summary,omitempty"`
 	distOff     bool
 	baselines   map[string]*baseline.Baseline
+	sep         sepTable
 	Baseline    *BaseInfo  `json:"baseline,omitempty"`
 	Run         *suite.Run `json:"run"`
 	Summary     RunSummary `json:"summary"`
@@ -180,8 +178,6 @@ func metricWeight(key string) float64 {
 		return 0.5
 	case strings.HasPrefix(key, "integ."):
 		return 1
-	case key == "speed.ttft_ms", key == "speed.tps", key == "speed.count_tps":
-		return 1
 	}
 	return 0
 }
@@ -235,38 +231,96 @@ func score(key string, m suite.Metric, b baseline.Stat) (s float64, z float64, o
 		if key == "fp.think_tokens" {
 			floor = 0.2
 		}
-		if strings.HasPrefix(key, "speed.") {
-			floor = 0.30
-		}
 		sd := math.Max(b.SD, floor*math.Abs(b.Mean))
 		if sd == 0 {
 			sd = 1e-9
 		}
 		z = (m.Value - b.Mean) / sd
 		s = clamp(1 - (math.Abs(z)-1.5)/2.5)
-		// Slower than official is bad service, not proof of another model.
-		if slowerThanOfficial(key, z) {
-			s = math.Max(s, 0.5)
-		}
 		return s, z, true
 	}
 }
 
 func clamp(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 
-// busyWorkers: with more calls than this at once, the seller may queue them
-// (baselines were measured with 3), so slower answers say nothing about it.
-const busyWorkers = 10
+// sepFloor is the least weight a matching metric keeps when the official
+// models all look alike on it.
+const sepFloor = 0.15
 
-func busy(run *suite.Run) bool { return run.Workers > busyWorkers }
+// sepTable says, for each scored metric outside the fingerprint, how well
+// it tells a model from the others: the share of the other official models
+// that would NOT pass for it on that metric (0: they all score the same,
+// such as easy questions every model gets right). Matching such a metric
+// proves little, so it earns little; missing it still costs in full.
+type sepTable struct {
+	by  map[string]map[string]float64 // claimed model -> metric -> separation
+	all map[string]float64            // over every pair (reference endpoints)
+}
 
-func slowerThanOfficial(key string, z float64) bool {
-	return key == "speed.ttft_ms" && z > 0 || (key == "speed.tps" || key == "speed.count_tps") && z < 0
+// For is the separation against a model, or over all pairs when the model
+// is not an official one (a reference endpoint).
+func (t sepTable) For(model string) map[string]float64 {
+	if m, ok := t.by[model]; ok {
+		return m
+	}
+	return t.all
+}
+
+func separation(bls map[string]*baseline.Baseline) sepTable {
+	type acc struct{ s, n float64 }
+	by := map[string]map[string]*acc{}
+	all := map[string]*acc{}
+	add := func(m map[string]*acc, k string, s float64) {
+		x := m[k]
+		if x == nil {
+			x = &acc{}
+			m[k] = x
+		}
+		x.s += s
+		x.n++
+	}
+	for a, A := range bls { // A: the claimed model
+		if A == nil {
+			continue
+		}
+		by[a] = map[string]*acc{}
+		for b, B := range bls { // B: a stand-in measured against A's profile
+			if a == b || B == nil {
+				continue
+			}
+			for k, sa := range A.Metrics {
+				sb, ok := B.Metrics[k]
+				if !ok || strings.HasPrefix(k, "fp.") || sb.Kind == suite.KindDist || metricWeight(k) == 0 {
+					continue
+				}
+				m := suite.Metric{Kind: sb.Kind, Value: sb.Mean, N: max(sb.N, 1), SD: sb.SD}
+				s, _, ok := score(k, m, sa)
+				if !ok {
+					continue
+				}
+				add(by[a], k, s)
+				add(all, k, s)
+			}
+		}
+	}
+	flat := func(m map[string]*acc) map[string]float64 {
+		out := map[string]float64{}
+		for k, x := range m {
+			out[k] = clamp(1 - x.s/x.n)
+		}
+		return out
+	}
+	t := sepTable{by: map[string]map[string]float64{}, all: flat(all)}
+	for a, m := range by {
+		t.by[a] = flat(m)
+	}
+	return t
 }
 
 // compare scores a run against one baseline: per-dimension scores (0..1,
-// -1 none) and the overall score.
-func compare(run *suite.Run, bl *baseline.Baseline) (map[string]float64, float64, map[string]float64) {
+// -1 none) and the overall score. sep (from separation) down-weights
+// matches on metrics that do not tell models apart.
+func compare(run *suite.Run, bl *baseline.Baseline, sep map[string]float64) (map[string]float64, float64, map[string]float64) {
 	sum := map[string]float64{}
 	w := map[string]float64{}
 	per := map[string]float64{}
@@ -276,16 +330,16 @@ func compare(run *suite.Run, bl *baseline.Baseline) (map[string]float64, float64
 			continue
 		}
 		mw := metricWeight(k)
-		s, z, ok := score(k, m, b)
+		s, _, ok := score(k, m, b)
 		if !ok {
 			continue
-		}
-		if busy(run) && slowerThanOfficial(k, z) {
-			s = 1 // our own load, not the seller's
 		}
 		per[k] = s
 		if mw == 0 {
 			continue
+		}
+		if d, ok := sep[k]; ok {
+			mw *= math.Max(sepFloor, math.Max(d, 1-s))
 		}
 		sum[m.Dim] += s * mw
 		w[m.Dim] += mw
@@ -333,10 +387,11 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 	r.Summary = summarize(run)
 	var dims map[string]float64
 	var per map[string]float64
+	r.sep = separation(baselines)
 	if bl != nil {
 		r.Baseline = &BaseInfo{Source: bl.Source, Measured: bl.Measured, Updated: bl.Updated, Runs: bl.Runs}
 		var overall float64
-		dims, overall, per = compare(run, bl)
+		dims, overall, per = compare(run, bl, r.sep.For(bl.Model))
 		if overall >= 0 {
 			r.Overall = math.Round(overall * 100)
 		}
@@ -355,15 +410,6 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 		case suite.DimSafety:
 			if m, ok := run.Metrics["safety.refuse"]; ok {
 				dd.Value = fmt.Sprintf("拒绝 %.0f%%", m.Value*100) + officialPct(bl, "safety.refuse")
-			}
-		case suite.DimSpeed:
-			if m, ok := run.Metrics["speed.tps"]; ok {
-				dd.Value = fmt.Sprintf("%.0f tok/s", m.Value)
-				if bl != nil {
-					if b, ok := bl.Metrics["speed.tps"]; ok {
-						dd.Value += fmt.Sprintf(" · 官方 %.0f", b.Mean)
-					}
-				}
 			}
 		case suite.DimFingerprint:
 			n := 0
@@ -384,7 +430,7 @@ func (r *Report) build(bl *baseline.Baseline, baselines map[string]*baseline.Bas
 		if b == nil {
 			continue
 		}
-		_, s, _ := compare(run, b)
+		_, s, _ := compare(run, b, r.sep.For(b.Model))
 		if s >= 0 {
 			r.Similar = append(r.Similar, Similar{Model: m.ID, Name: m.Display, Score: math.Round(s * 100)})
 		}
@@ -596,22 +642,8 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 			}
 		}
 	}
-	if tps, ok := m["speed.tps"]; ok {
-		if b, ok := bl.Metrics["speed.tps"]; ok && b.Mean > 0 {
-			ratio := tps.Value / b.Mean
-			switch {
-			case ratio > 2.2:
-				r.add("warn", "输出速度 %.0f tok/s，是官方的 %.1f 倍：快得不像所称模型（小模型更快）。", tps.Value, ratio)
-			case ratio < 0.4 && !busy(run):
-				r.add("info", "输出速度 %.0f tok/s，只有官方的 %.0f%%：服务慢，但单凭速度不能断定换了模型。", tps.Value, ratio*100)
-			}
-		}
-	}
 	if run.BusyLowest > 0 && run.BusyLowest < run.Workers {
 		r.add("info", "接口限流：同时发起的调用从 %d 个自动降到最少 %d 个，检测照常完成。", run.Workers, run.BusyLowest)
-	}
-	if busy(run) && slices.Contains(run.Dims, suite.DimSpeed) {
-		r.add("info", "本次同时发起 %d 个调用（官方基线测时 3 个），卖家那边可能排队：速度偏慢不扣分，只看是否快得反常。", run.Workers)
 	}
 	if len(r.Similar) > 0 && r.Similar[0].Model != r.Claimed && !r.Reference {
 		top := r.Similar[0]
@@ -672,7 +704,7 @@ func (r *Report) verdict(bl *baseline.Baseline, dims map[string]float64) {
 }
 
 // covered are metrics the findings above already explain.
-var covered = map[string]bool{"iq.all": true, "safety.refuse": true, "speed.tps": true, "fp.tools": true,
+var covered = map[string]bool{"iq.all": true, "safety.refuse": true, "fp.tools": true,
 	"integ.tok_stable": true, "integ.needle": true, "integ.usage": true, "integ.stream_spread": true}
 
 // lowRows reports the other metrics that are far from official.

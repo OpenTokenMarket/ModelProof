@@ -8,3 +8,4 @@
 /runs/v1/
 /dist/
 /runs/partial/*.log
+/hardprobe

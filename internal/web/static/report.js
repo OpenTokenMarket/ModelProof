@@ -143,7 +143,7 @@
     var groups = {};
     (r.rows || []).forEach(function (row) { (groups[row.dim] = groups[row.dim] || []).push(row); });
     var box = [];
-    ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'].forEach(function (dim) {
+    ['fingerprint', 'intelligence', 'safety', 'integrity'].forEach(function (dim) {
       var list = groups[dim]; if (!list) return;
       var dd = (r.dims || []).filter(function (x) { return x.key === dim; })[0];
       var tb = h('tbody');
@@ -176,8 +176,8 @@
         h('span', {}, ['输出 ', h('b', { text: (r.ref_summary.tokens_out || 0).toLocaleString() }), ' token'])]) : null,
       errs.length ? h('details', { class: 'adv' }, [h('summary', { text: '出错的调用（' + errs.length + '）' }), h('div', { class: 'log', text: errs.join('\n') })]) : null,
       h('p', { class: 'fine', style: 'margin:14px 0 0', text: r.reference
-        ? '方法：两边用同一套随机题同时测，逐项比较分词、回答分布、推理方式、分级题目、拒绝行为、长上下文、计费与速度。单次测试有随机波动，结论存疑时用更高深度复测。'
-        : '方法：逐项比较分词、回答分布、推理方式、随机生成的分级题目、拒绝行为（只记标签，不存回答）、长上下文、计费与速度，与该模型在官方渠道的实测分布对照，并按能区分模型的特征做身份识别。单次测试有随机波动，结论存疑时用更高深度复测。' })
+        ? '方法：两边用同一套随机题同时测，逐项比较分词、回答分布、推理方式、分级题目、拒绝行为、长上下文与计费。单次测试有随机波动，结论存疑时用更高深度复测。'
+        : '方法：逐项比较分词、回答分布、推理方式、随机生成的分级题目、拒绝行为（只记标签，不存回答）、长上下文与计费，与该模型在官方渠道的实测分布对照，并按能区分模型的特征做身份识别。单次测试有随机波动，结论存疑时用更高深度复测。' })
     ]));
   };
   function fmtDur(sec) {
