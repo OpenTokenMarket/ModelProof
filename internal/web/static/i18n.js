@@ -100,11 +100,9 @@
     '连不上这个地址：检查 Base URL 和网络。需要代理时，先开好代理软件（ModelProof 会用系统代理或 HTTPS_PROXY）。': 'Cannot connect. Check the base URL and network. If you need a proxy, start it first (ModelProof uses the system proxy or HTTPS_PROXY).',
     '所有调用都失败了。': 'Every call failed.'
   };
-  function pref() { try { return JSON.parse(localStorage.getItem('mp_lang')) || 'auto'; } catch (e) { return 'auto'; } }
-  function resolve(p) {
-    if (p === 'zh' || p === 'en') return p;
-    return /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
-  }
+  // Chinese unless the user picked English in settings.
+  function pref() { try { return JSON.parse(localStorage.getItem('mp_lang')) === 'en' ? 'en' : 'zh'; } catch (e) { return 'zh'; } }
+  function resolve(p) { return p === 'en' ? 'en' : 'zh'; }
   var I = window.I18N = { pref: window.MP_LANG || pref() };
   I.lang = resolve(I.pref);
   I.t = function (zh) {

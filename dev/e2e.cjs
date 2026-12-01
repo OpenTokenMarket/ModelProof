@@ -57,6 +57,13 @@ async function run(page, o, name) {
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
   await page.goto(url);
   await page.waitForSelector('.model');
+  // a fresh install starts in Chinese; English is one click away in settings
+  const first = await page.evaluate(() => ({ h1: document.querySelector('#vSetup h1').textContent, lang: document.documentElement.lang }));
+  check('starts in Chinese', first.h1.startsWith('检测 AI 接口') && first.lang === 'zh-CN', first.h1);
+  await page.click('#openSettings');
+  const langs = await page.$$eval('#setLang button', (b) => b.map((x) => x.textContent));
+  check('language choices: 中文, then English', langs.join('|') === '中文|English', langs.join('|'));
+  await page.click('#closeSettings');
   if (shots) await page.screenshot({ path: path.join(shots, 'setup-light.png'), fullPage: true });
 
   // calls at once: slider 1-100, default 5, time follows it, choice is kept
