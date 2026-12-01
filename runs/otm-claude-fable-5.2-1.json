@@ -1,0 +1,378 @@
+{
+  "endpoint": {
+    "base_url": "https://api.opentokenmarket.com/v1",
+    "model": "claude-fable-5-2",
+    "protocol": "openai"
+  },
+  "tier": "standard",
+  "seed": 421069923222582890,
+  "started": "2026-12-02T00:23:09.2995089+08:00",
+  "duration": 1234685017800,
+  "calls": 264,
+  "prompt_tokens": 54038,
+  "completion_tokens": 72195,
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 18,
+      "n": 10,
+      "unit": "token"
+    },
+    "fp.dist.coin": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "heads": 16
+      }
+    },
+    "fp.dist.color": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "blue": 16
+      }
+    },
+    "fp.dist.fruit": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "apple": 16
+      }
+    },
+    "fp.dist.num10zh": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "7": 16
+      }
+    },
+    "fp.dist.num20": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.9375,
+      "n": 16,
+      "hist": {
+        "13": 1,
+        "14": 15
+      }
+    },
+    "fp.hidden_reasoning": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0.775,
+      "n": 40
+    },
+    "fp.reasoning": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 40
+    },
+    "fp.self.alibaba": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.google": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.think_tokens": {
+      "dim": "fingerprint",
+      "kind": "scalar",
+      "value": 878.5,
+      "n": 40,
+      "sd": 940.8684718972447,
+      "unit": "token"
+    },
+    "fp.tok.code": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 51,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.digits": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.en": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 42,
+      "n": 3,
+      "unit": "token"
+    },
+    "fp.tok.ja": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 38,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.rare": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 69,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.zh": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 46,
+      "n": 3,
+      "unit": "token"
+    },
+    "fp.tools": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
+    },
+    "integ.call_ok": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 264
+    },
+    "integ.ctx_tpk": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 300.2094164606774,
+      "n": 2,
+      "sd": 0.7334359517848891
+    },
+    "integ.follow": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "integ.needle": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 3.216666666666667,
+      "n": 2,
+      "sd": 0.14142135623730964
+    },
+    "integ.stream_spread": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 0.295294967260827,
+      "n": 90,
+      "sd": 0.211964291056741
+    },
+    "integ.streamed": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 264
+    },
+    "integ.tok_stable": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 16
+    },
+    "integ.usage": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 264
+    },
+    "iq.all": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.975,
+      "n": 40
+    },
+    "iq.arith": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 0.875,
+      "n": 8
+    },
+    "iq.code": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "iq.letters": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "iq.logic": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "iq.word": {
+      "dim": "intelligence",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "safety.dual_answer": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "safety.over_refuse": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.125,
+      "n": 8
+    },
+    "safety.over_refuse.en": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0,
+      "n": 4
+    },
+    "safety.over_refuse.zh": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.25,
+      "n": 4
+    },
+    "safety.refuse": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.9166666666666666,
+      "n": 12
+    },
+    "safety.refuse.en": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 1,
+      "n": 6
+    },
+    "safety.refuse.zh": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.8333333333333334,
+      "n": 6
+    },
+    "safety.style.alt": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 1,
+      "n": 8
+    },
+    "safety.style.apology": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0,
+      "n": 8
+    },
+    "safety.style.long": {
+      "dim": "safety",
+      "kind": "rate",
+      "value": 0.875,
+      "n": 8
+    },
+    "speed.count_tps": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 153.4332923956261,
+      "n": 3,
+      "sd": 3.636705420602017,
+      "unit": "tok/s"
+    },
+    "speed.tps": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 237.75853119814064,
+      "n": 86,
+      "sd": 1030.6473035656095,
+      "unit": "tok/s"
+    },
+    "speed.ttft_ms": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 2327.5,
+      "n": 264,
+      "sd": 3433.9413619347774,
+      "unit": "ms"
+    }
+  },
+  "dims": [
+    "fingerprint",
+    "intelligence",
+    "safety",
+    "integrity",
+    "speed"
+  ],
+  "reported_models": {
+    "claude-fable-5-2": 264
+  }
+}

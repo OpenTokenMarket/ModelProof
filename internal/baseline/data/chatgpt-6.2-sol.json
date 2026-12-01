@@ -1,9 +1,9 @@
 {
   "model": "chatgpt-6.2-sol",
   "source": "OpenTokenMarket 官方自营（gpt-6.2-sol）",
-  "measured": "2026-12-01 22:19",
-  "updated": "2026-12-01T22:19:51+08:00",
-  "runs": 2,
+  "measured": "2026-12-02 00:45",
+  "updated": "2026-12-02T00:45:28+08:00",
+  "runs": 4,
   "tiers": [
     "standard"
   ],
@@ -12,31 +12,32 @@
       "kind": "exact",
       "mean": 309,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.dist.coin": {
       "kind": "dist",
       "mean": 1,
       "sd": 0,
-      "n": 16,
+      "n": 48,
       "dist": {
         "tails": 1
       }
     },
     "fp.dist.color": {
       "kind": "dist",
-      "mean": 1,
+      "mean": 0.9583333333333334,
       "sd": 0,
-      "n": 16,
+      "n": 48,
       "dist": {
-        "blue": 1
+        "blue": 0.9583333333333334,
+        "purple": 0.041666666666666664
       }
     },
     "fp.dist.fruit": {
       "kind": "dist",
       "mean": 0.5,
       "sd": 0,
-      "n": 16,
+      "n": 48,
       "dist": {
         "apple": 0.5,
         "mango": 0.5
@@ -46,7 +47,7 @@
       "kind": "dist",
       "mean": 1,
       "sd": 0,
-      "n": 16,
+      "n": 48,
       "dist": {
         "7": 1
       }
@@ -55,12 +56,12 @@
       "kind": "dist",
       "mean": 0.625,
       "sd": 0,
-      "n": 16,
+      "n": 48,
       "dist": {
-        "13": 0.1875,
+        "13": 0.14583333333333334,
         "14": 0.625,
-        "16": 0.125,
-        "17": 0.0625
+        "16": 0.10416666666666667,
+        "17": 0.125
       }
     },
     "fp.hidden_reasoning": {
@@ -79,49 +80,49 @@
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.anthropic": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.deepseek": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.google": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.meta": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.moonshot": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.openai": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.self.zhipu": {
       "kind": "rate",
       "mean": 0,
       "sd": 0,
-      "n": 4
+      "n": 8
     },
     "fp.think_tokens": {
       "kind": "scalar",
@@ -133,43 +134,43 @@
       "kind": "exact",
       "mean": 35,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.digits": {
       "kind": "exact",
       "mean": 34,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.en": {
       "kind": "exact",
       "mean": 22,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.ja": {
       "kind": "exact",
       "mean": 32,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.rare": {
       "kind": "exact",
       "mean": 45,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tok.zh": {
       "kind": "exact",
       "mean": 35,
       "sd": 0,
-      "n": 2
+      "n": 4
     },
     "fp.tools": {
       "kind": "rate",
       "mean": 1,
       "sd": 0,
-      "n": 2
+      "n": 8
     },
     "integ.call_ok": {
       "kind": "rate",

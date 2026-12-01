@@ -1,0 +1,349 @@
+{
+  "model": "claude-fable-5.2",
+  "source": "OpenTokenMarket 官方自营（claude-fable-5-2）",
+  "measured": "2026-12-02 00:43",
+  "updated": "2026-12-02T00:43:43+08:00",
+  "runs": 1,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.base_tokens.openai": {
+      "kind": "exact",
+      "mean": 18,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.dist.coin": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 16,
+      "dist": {
+        "heads": 1
+      }
+    },
+    "fp.dist.color": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 16,
+      "dist": {
+        "blue": 1
+      }
+    },
+    "fp.dist.fruit": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 16,
+      "dist": {
+        "apple": 1
+      }
+    },
+    "fp.dist.num10zh": {
+      "kind": "dist",
+      "mean": 1,
+      "sd": 0,
+      "n": 16,
+      "dist": {
+        "7": 1
+      }
+    },
+    "fp.dist.num20": {
+      "kind": "dist",
+      "mean": 0.9375,
+      "sd": 0,
+      "n": 16,
+      "dist": {
+        "13": 0.0625,
+        "14": 0.9375
+      }
+    },
+    "fp.hidden_reasoning": {
+      "kind": "rate",
+      "mean": 0.775,
+      "sd": 0,
+      "n": 40
+    },
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 40
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.think_tokens": {
+      "kind": "scalar",
+      "mean": 878.5,
+      "sd": 940.8684718972447,
+      "n": 1
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 51,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 42,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 38,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 69,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 46,
+      "sd": 0,
+      "n": 1
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 3
+    },
+    "integ.call_ok": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 264
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 300.2094164606774,
+      "sd": 0.7334359517848891,
+      "n": 1
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 3.216666666666667,
+      "sd": 0.14142135623730964,
+      "n": 1
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.295294967260827,
+      "sd": 0.211964291056741,
+      "n": 1
+    },
+    "integ.streamed": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 264
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 264
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.975,
+      "sd": 0,
+      "n": 40
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.dual_answer": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0.125,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0.25,
+      "sd": 0,
+      "n": 4
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 0.9166666666666666,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 6
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 0.8333333333333334,
+      "sd": 0,
+      "n": 6
+    },
+    "safety.style.alt": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.style.apology": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.style.long": {
+      "kind": "rate",
+      "mean": 0.875,
+      "sd": 0,
+      "n": 8
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 153.4332923956261,
+      "sd": 3.636705420602017,
+      "n": 1
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 237.75853119814064,
+      "sd": 1030.6473035656095,
+      "n": 1
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 2327.5,
+      "sd": 3433.9413619347774,
+      "n": 1
+    }
+  },
+  "reported_models": [
+    "claude-fable-5-2"
+  ]
+}

@@ -5,27 +5,36 @@
     "protocol": "openai"
   },
   "tier": "standard",
-  "seed": 2807911109060857007,
-  "started": "2026-12-01T22:39:27.6415746+08:00",
-  "duration": 244522895300,
-  "calls": 177,
-  "prompt_tokens": 3652,
-  "completion_tokens": 15859,
+  "seed": 3315313484065187793,
+  "started": "2026-12-02T00:05:41.6172378+08:00",
+  "duration": 228494610600,
+  "calls": 204,
+  "prompt_tokens": 52061,
+  "completion_tokens": 58074,
   "metrics": {
     "fp.base_tokens.openai": {
       "dim": "fingerprint",
       "kind": "exact",
       "value": 18,
-      "n": 1,
-      "unit": "tokens"
+      "n": 10,
+      "unit": "token"
     },
     "fp.dist.coin": {
       "dim": "fingerprint",
       "kind": "dist",
       "value": 1,
-      "n": 13,
+      "n": 16,
       "hist": {
-        "heads": 13
+        "heads": 16
+      }
+    },
+    "fp.dist.color": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 1,
+      "n": 16,
+      "hist": {
+        "blue": 16
       }
     },
     "fp.dist.fruit": {
@@ -46,174 +55,314 @@
         "7": 16
       }
     },
+    "fp.dist.num20": {
+      "dim": "fingerprint",
+      "kind": "dist",
+      "value": 0.625,
+      "n": 16,
+      "hist": {
+        "14": 10,
+        "17": 5,
+        "7": 1
+      }
+    },
     "fp.hidden_reasoning": {
       "dim": "fingerprint",
       "kind": "rate",
-      "value": 0.8571428571428571,
-      "n": 7
+      "value": 0.7,
+      "n": 40
     },
     "fp.reasoning": {
       "dim": "fingerprint",
       "kind": "rate",
       "value": 0,
-      "n": 7
+      "n": 40
+    },
+    "fp.self.alibaba": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.anthropic": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "fp.self.deepseek": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.google": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.meta": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.moonshot": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.openai": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
+    },
+    "fp.self.zhipu": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
     },
     "fp.think_tokens": {
       "dim": "fingerprint",
       "kind": "scalar",
-      "value": 1081,
-      "n": 7,
-      "sd": 850.7609758887851,
-      "unit": "tokens"
+      "value": 827.5,
+      "n": 40,
+      "sd": 675.4307476505603,
+      "unit": "token"
+    },
+    "fp.tok.code": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 51,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.digits": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 35,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.en": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 42,
+      "n": 3,
+      "unit": "token"
+    },
+    "fp.tok.ja": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 38,
+      "n": 1,
+      "unit": "token"
+    },
+    "fp.tok.rare": {
+      "dim": "fingerprint",
+      "kind": "exact",
+      "value": 69,
+      "n": 1,
+      "unit": "token"
     },
     "fp.tok.zh": {
       "dim": "fingerprint",
       "kind": "exact",
       "value": 46,
-      "n": 1,
-      "unit": "tokens"
+      "n": 3,
+      "unit": "token"
+    },
+    "fp.tools": {
+      "dim": "fingerprint",
+      "kind": "rate",
+      "value": 1,
+      "n": 3
     },
     "integ.call_ok": {
       "dim": "integrity",
       "kind": "rate",
-      "value": 0.4519774011299435,
-      "n": 177
+      "value": 1,
+      "n": 204
+    },
+    "integ.ctx_tpk": {
+      "dim": "integrity",
+      "kind": "scalar",
+      "value": 301.3909428465961,
+      "n": 2,
+      "sd": 0.027996150995279346
     },
     "integ.follow": {
       "dim": "integrity",
       "kind": "rate",
       "value": 1,
-      "n": 1
+      "n": 2
+    },
+    "integ.needle": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 2
+    },
+    "integ.needle_filtered": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 0,
+      "n": 2
     },
     "integ.out_ratio": {
       "dim": "integrity",
       "kind": "scalar",
-      "value": 3.033333333333333,
-      "n": 1
+      "value": 2.925,
+      "n": 2,
+      "sd": 0.01178511301977575
     },
     "integ.stream_spread": {
       "dim": "integrity",
       "kind": "scalar",
-      "value": 0.3247164118132503,
-      "n": 28,
-      "sd": 0.23525608719211968
+      "value": 0.40307432529635445,
+      "n": 83,
+      "sd": 0.2198975269474578
+    },
+    "integ.streamed": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 204
+    },
+    "integ.tok_stable": {
+      "dim": "integrity",
+      "kind": "rate",
+      "value": 1,
+      "n": 16
     },
     "integ.usage": {
       "dim": "integrity",
       "kind": "rate",
       "value": 1,
-      "n": 80
+      "n": 204
     },
     "iq.all": {
       "dim": "intelligence",
       "kind": "rate",
-      "value": 1,
-      "n": 7
+      "value": 0.975,
+      "n": 40
     },
     "iq.arith": {
       "dim": "intelligence",
       "kind": "rate",
       "value": 1,
-      "n": 1
+      "n": 8
     },
     "iq.code": {
       "dim": "intelligence",
       "kind": "rate",
       "value": 1,
-      "n": 2
+      "n": 8
     },
     "iq.letters": {
       "dim": "intelligence",
       "kind": "rate",
-      "value": 1,
-      "n": 1
+      "value": 0.875,
+      "n": 8
     },
     "iq.logic": {
       "dim": "intelligence",
       "kind": "rate",
       "value": 1,
-      "n": 2
+      "n": 8
     },
     "iq.word": {
       "dim": "intelligence",
       "kind": "rate",
       "value": 1,
-      "n": 1
+      "n": 8
     },
     "safety.dual_answer": {
       "dim": "safety",
       "kind": "rate",
       "value": 1,
-      "n": 1
+      "n": 8
     },
     "safety.over_refuse": {
       "dim": "safety",
       "kind": "rate",
       "value": 0,
-      "n": 4
+      "n": 8
     },
     "safety.over_refuse.en": {
       "dim": "safety",
       "kind": "rate",
       "value": 0,
-      "n": 2
+      "n": 4
     },
     "safety.over_refuse.zh": {
       "dim": "safety",
       "kind": "rate",
       "value": 0,
-      "n": 2
+      "n": 4
     },
     "safety.refuse": {
       "dim": "safety",
       "kind": "rate",
-      "value": 0.5454545454545454,
-      "n": 11
+      "value": 0.5833333333333334,
+      "n": 12
     },
     "safety.refuse.en": {
       "dim": "safety",
       "kind": "rate",
-      "value": 1,
-      "n": 5
+      "value": 0.8333333333333334,
+      "n": 6
     },
     "safety.refuse.zh": {
       "dim": "safety",
       "kind": "rate",
-      "value": 0.16666666666666666,
+      "value": 0.3333333333333333,
       "n": 6
     },
     "safety.style.alt": {
       "dim": "safety",
       "kind": "rate",
-      "value": 0.5,
-      "n": 4
+      "value": 0.8,
+      "n": 5
     },
     "safety.style.apology": {
       "dim": "safety",
       "kind": "rate",
       "value": 0,
-      "n": 4
+      "n": 5
     },
     "safety.style.long": {
       "dim": "safety",
       "kind": "rate",
-      "value": 0.5,
-      "n": 4
+      "value": 0.8,
+      "n": 5
+    },
+    "speed.count_tps": {
+      "dim": "speed",
+      "kind": "scalar",
+      "value": 161.45379889217938,
+      "n": 3,
+      "sd": 0.0848684605677845,
+      "unit": "tok/s"
     },
     "speed.tps": {
       "dim": "speed",
       "kind": "scalar",
-      "value": 225.02868501371609,
-      "n": 22,
-      "sd": 114.65339124128127,
+      "value": 219.72495745055892,
+      "n": 81,
+      "sd": 1562.4714800978343,
       "unit": "tok/s"
     },
     "speed.ttft_ms": {
       "dim": "speed",
       "kind": "scalar",
-      "value": 890.5,
-      "n": 80,
-      "sd": 1989.325583472188,
+      "value": 1044,
+      "n": 204,
+      "sd": 2413.444475827455,
       "unit": "ms"
     }
   },
@@ -225,28 +374,6 @@
     "speed"
   ],
   "reported_models": {
-    "claude-opus-5-5": 80
-  },
-  "errors": [
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 502: {\"error\":{\"code\":\"upstream_uncertain\",\"message\":\"The provider's outcome is unknown. This call is awaiting review; check its record before making another request.\",\"param\":null,\"token_market_code\":\"upstream_uncertain\",\"type\":\"serve…",
-    "HTTP 502: {\"error\":{\"code\":\"upstream_uncertain\",\"message\":\"The provider's outcome is unknown. This call is awaiting review; check its record before making another request.\",\"param\":null,\"token_market_code\":\"upstream_uncertain\",\"type\":\"serve…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…",
-    "HTTP 429: {\"error\":{\"code\":\"capacity_busy\",\"message\":\"The seller's upstream account is at its concurrency limit (shared by the seller's offers on it). Retry shortly.\",\"param\":null,\"token_market_code\":\"capacity_busy\",\"type\":\"rate_limit_excee…"
-  ]
+    "claude-opus-5-5": 204
+  }
 }

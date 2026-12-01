@@ -39,14 +39,16 @@
   function icon(level) {
     return svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, [svg('path', { d: ICONS[level] || ICONS.info, fill: ICONCOLOR[level] || ICONCOLOR.info })]);
   }
-  function ring(score) {
+  // Only some dimensions measured: the score covers those alone, so it is
+  // drawn neutral rather than green/red to avoid reading as a verdict.
+  function ring(score, partial) {
     var r = 54, c = 2 * Math.PI * r, v = score < 0 ? 0 : score;
-    var fg = svg('circle', { cx: 64, cy: 64, r: r, fill: 'none', stroke: color(score), 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c });
+    var fg = svg('circle', { cx: 64, cy: 64, r: r, fill: 'none', stroke: partial ? 'var(--info)' : color(score), 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c });
     fg.style.transition = 'stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1)';
     setTimeout(function () { fg.setAttribute('stroke-dashoffset', c * (1 - v / 100)); }, 30);
     return h('div', { class: 'ring' }, [
       svg('svg', { viewBox: '0 0 128 128' }, [svg('circle', { cx: 64, cy: 64, r: r, fill: 'none', stroke: 'var(--surface-3)', 'stroke-width': 11 }), fg]),
-      h('div', { class: 'v' }, [h('div', {}, [h('b', { text: score < 0 ? '—' : String(score) }), h('span', { text: score < 0 ? '无官方基线' : (window.__mpRef ? '与对照一致度' : '与官方一致度') })])])
+      h('div', { class: 'v' }, [h('div', {}, [h('b', { text: score < 0 ? '—' : String(score) }), h('span', { text: score < 0 ? '无官方基线' : partial ? '已测项一致度' : (window.__mpRef ? '与对照一致度' : '与官方一致度') })])])
     ]);
   }
   function card(title, kids, sub) {
@@ -89,7 +91,7 @@
       h('span', {}, [h('i', { style: 'background:var(--warning)' }), '60–79 存疑']),
       h('span', {}, [h('i', { style: 'background:var(--danger)' }), '60 以下 不一致']),
       h('span', { text: '分词或身份有明确证据时，以证据为准' })]) : null;
-    el.appendChild(h('section', { class: 'card hero fade-in' }, [ring(r.overall),
+    el.appendChild(h('section', { class: 'card hero fade-in' }, [ring(r.overall, r.verdict === 'partial'),
       h('div', {}, [h('p', { class: 'verdict v-' + r.verdict }, [icon(VERDICT_ICON[r.verdict] || 'info'), r.verdict_text]),
         r.conclusion ? h('p', { class: 'conclusion', text: r.conclusion }) : null, meta, legend])]));
 
