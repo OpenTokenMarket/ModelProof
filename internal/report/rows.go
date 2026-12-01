@@ -18,6 +18,7 @@ var labels = map[string]string{
 	"fp.tok.digits":         "分词：长数字",
 	"fp.tok.ja":             "分词：日文",
 	"fp.tools":              "工具调用",
+	"fp.base_tokens":        "固定提示总用量",
 	"iq.all":                "智力：全部",
 	"iq.arith":              "智力：大数乘法",
 	"iq.code":               "智力：代码追踪",

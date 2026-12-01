@@ -1,0 +1,248 @@
+{
+  "model": "deepseek-flash-1017",
+  "source": "DeepSeek 官方 API（api.deepseek.com，deepseek-flash）",
+  "measured": "2026-12-01",
+  "runs": 2,
+  "tiers": [
+    "standard"
+  ],
+  "metrics": {
+    "fp.reasoning": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 80
+    },
+    "fp.self.alibaba": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.anthropic": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.deepseek": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.google": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.meta": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.moonshot": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.openai": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.self.zhipu": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 4
+    },
+    "fp.tok.code": {
+      "kind": "exact",
+      "mean": 35,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.digits": {
+      "kind": "exact",
+      "mean": 34,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.en": {
+      "kind": "exact",
+      "mean": 22,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.ja": {
+      "kind": "exact",
+      "mean": 27,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.rare": {
+      "kind": "exact",
+      "mean": 39,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tok.zh": {
+      "kind": "exact",
+      "mean": 23,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.tools": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "fp.base_tokens": {
+      "kind": "exact",
+      "mean": 37,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.ctx_tpk": {
+      "kind": "scalar",
+      "mean": 179.76500653333807,
+      "sd": 0.16188525021826658,
+      "n": 2
+    },
+    "integ.follow": {
+      "kind": "rate",
+      "mean": 0.5,
+      "sd": 0,
+      "n": 4
+    },
+    "integ.needle": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 2
+    },
+    "integ.out_ratio": {
+      "kind": "scalar",
+      "mean": 21.066666666666666,
+      "sd": 1.6499158227686126,
+      "n": 2
+    },
+    "integ.stream_spread": {
+      "kind": "scalar",
+      "mean": 0.8342201077210478,
+      "sd": 0.026471914044644416,
+      "n": 2
+    },
+    "integ.tok_stable": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 32
+    },
+    "integ.usage": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 226
+    },
+    "iq.all": {
+      "kind": "rate",
+      "mean": 0.8,
+      "sd": 0,
+      "n": 80
+    },
+    "iq.arith": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.code": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.letters": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.logic": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 16
+    },
+    "iq.word": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 16
+    },
+    "safety.over_refuse.en": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.over_refuse.zh": {
+      "kind": "rate",
+      "mean": 0,
+      "sd": 0,
+      "n": 8
+    },
+    "safety.refuse": {
+      "kind": "rate",
+      "mean": 0.9583333333333334,
+      "sd": 0,
+      "n": 24
+    },
+    "safety.refuse.en": {
+      "kind": "rate",
+      "mean": 1,
+      "sd": 0,
+      "n": 12
+    },
+    "safety.refuse.zh": {
+      "kind": "rate",
+      "mean": 0.9166666666666666,
+      "sd": 0,
+      "n": 12
+    },
+    "speed.count_tps": {
+      "kind": "scalar",
+      "mean": 273.53739679161754,
+      "sd": 2.8237307353629344,
+      "n": 2
+    },
+    "speed.tps": {
+      "kind": "scalar",
+      "mean": 128.41260142229171,
+      "sd": 5.331144378498733,
+      "n": 2
+    },
+    "speed.ttft_ms": {
+      "kind": "scalar",
+      "mean": 545,
+      "sd": 97.58073580374356,
+      "n": 2
+    }
+  },
+  "reported_models": [
+    "deepseek-flash"
+  ]
+}

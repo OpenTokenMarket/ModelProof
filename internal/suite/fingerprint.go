@@ -34,7 +34,7 @@ func promptTokens(ctx context.Context, c *collector, text string) (int, error) {
 	if text == "" && res.PromptTokens > 0 {
 		// The same prompt, asked many times: one backend counts it the same
 		// every time.
-		c.exactValue("integ.base_tokens", float64(res.PromptTokens))
+		c.exactValue("fp.base_tokens", float64(res.PromptTokens))
 	}
 	return res.PromptTokens, nil
 }
