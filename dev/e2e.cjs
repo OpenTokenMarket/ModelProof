@@ -1,0 +1,132 @@
+// End-to-end check of the UI in headless Chromium against the fake backends.
+//   node dev/e2e.cjs <app-url-with-token> <screenshot-dir>
+// Fake endpoints: http://127.0.0.1:7812/{honest,cheap,mixed,error200,quota,html,busy}/v1, key test-key.
+const path = require('path');
+const { chromium } = require(process.env.PW || 'playwright');
+
+const [url, shots] = process.argv.slice(2);
+const F = 'http://127.0.0.1:7812';
+const results = [];
+const consoleErrors = [];
+function check(name, ok, info) { results.push({ name, ok: !!ok, info: info || '' }); }
+
+async function fill(page, o) {
+  await page.evaluate(() => document.getElementById('navTest').click());
+  await page.waitForSelector('#start', { state: 'visible' });
+  await page.evaluate((o) => {
+    const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); };
+    document.querySelector('#mode button[data-v=' + (o.ref ? 'reference' : 'official') + ']').click();
+    set('base', o.base); set('model', o.model || 'claude-opus-5.5'); set('key', o.key || 'test-key');
+    if (o.ref) { set('refBase', o.ref); set('refModel', 'claude-opus-5-5'); set('refKey', 'test-key'); }
+    else document.querySelector('.model[data-id="' + (o.claim || 'claude-opus-5.5') + '"]').click();
+    document.querySelector('#tier button[data-v=' + (o.tier || 'quick') + ']').click();
+    // test items
+    const want = o.dims || ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
+    const ids = ['fingerprint', 'intelligence', 'safety', 'integrity', 'speed'];
+    document.querySelectorAll('.dim-opt input').forEach((inp, i) => {
+      if (inp.checked !== want.includes(ids[i])) inp.click();
+    });
+  }, o);
+}
+
+async function run(page, o, name) {
+  await fill(page, o);
+  const t0 = Date.now();
+  await page.click('#start');
+  await page.waitForFunction(() => !document.getElementById('vResult').classList.contains('hidden') ||
+    (!document.getElementById('vSetup').classList.contains('hidden') && document.getElementById('err').textContent.trim() !== ''), null, { timeout: 120000 });
+  const secs = (Date.now() - t0) / 1000;
+  const res = await page.evaluate(() => ({
+    result: !document.getElementById('vResult').classList.contains('hidden'),
+    verdict: (document.querySelector('#report .verdict') || {}).innerText || '',
+    conclusion: (document.querySelector('#report .conclusion') || {}).innerText || '',
+    err: document.getElementById('err').innerText,
+    text: document.getElementById('report').innerText,
+  }));
+  if (shots) { await page.waitForTimeout(1300); await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); }
+  return Object.assign(res, { secs });
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: 'light', acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+  await page.goto(url);
+  await page.waitForSelector('.model');
+  if (shots) await page.screenshot({ path: path.join(shots, 'setup-light.png'), fullPage: true });
+
+  let r = await run(page, { base: F + '/honest/v1' }, 'honest');
+  check('honest → 一致', r.result && r.verdict.includes('一致') && !r.verdict.includes('不一致'), r.verdict + ' | ' + r.conclusion);
+  r = await run(page, { base: F + '/cheap/v1' }, 'cheap');
+  check('cheap → 不一致', r.verdict.includes('不一致'), r.verdict + ' | ' + r.conclusion);
+  r = await run(page, { base: F + '/mixed/v1' }, 'mixed');
+  check('mixed → 混合路由', r.verdict.includes('混合'), r.verdict);
+  r = await run(page, { base: F + '/honest/v1', dims: ['safety'] }, 'partial');
+  check('safety only → 部分', r.verdict.includes('部分'), r.verdict + ' | ' + r.conclusion);
+  r = await run(page, { base: F + '/cheap/v1', ref: F + '/honest/v1' }, 'ref-cheap');
+  check('reference cheap vs honest → 不一致', r.verdict.includes('不一致') && r.verdict.includes('对照'), r.verdict);
+  const refOfficial = (r.text.match(/官方/g) || []).length;
+  r = await run(page, { base: F + '/honest/v1', ref: F + '/honest/v1' }, 'ref-honest');
+  check('reference honest vs honest → 一致', r.verdict.includes('一致') && !r.verdict.includes('不一致'), r.verdict);
+
+  for (const [name, base, want] of [['error200', F + '/error200/v1', '上游'], ['quota', F + '/quota/v1', '余额'], ['html', F + '/html/v1', '不是模型回答'],
+    ['down', 'http://127.0.0.1:7899/v1', '连不上'], ['badkey', F + '/honest/v1', 'Key']]) {
+    r = await run(page, { base, key: name === 'badkey' ? 'bad-key' : 'test-key' }, 'fail-' + name);
+    check('failure ' + name + ' → "' + want + '" within 15s', !r.result && r.err.includes(want) && r.secs < 15, r.err.split('\n')[0] + ' (' + r.secs.toFixed(1) + 's)');
+  }
+
+  // exports
+  await run(page, { base: F + '/cheap/v1' }, 'cheap2');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportHtml')]);
+  const html = require('fs').readFileSync(await dl.path(), 'utf8');
+  check('HTML export self-contained, no key', html.includes('renderReport') && !html.includes('test-key') && !/src="http/.test(html), dl.suggestedFilename());
+
+  // history, back, delete
+  await page.click('#navHist');
+  await page.waitForSelector('.hist-row');
+  const rows = await page.$$eval('.hist-row', (r) => r.length);
+  check('history lists the 7 finished runs (failures are not saved)', rows === 7, rows + ' rows');
+  await page.click('.hist-row');
+  await page.waitForFunction(() => !document.getElementById('vResult').classList.contains('hidden'));
+  await page.goBack();
+  await page.waitForTimeout(500);
+  check('browser Back returns to history', await page.evaluate(() => !document.getElementById('vHistory').classList.contains('hidden')), await page.evaluate(() => location.hash));
+  const before = rows;
+  await page.click('.hist-row .del');
+  await page.click('.hist-row .del.confirm');
+  await page.waitForTimeout(800);
+  const after = await page.$$eval('.hist-row', (r) => r.length);
+  check('delete with in-app confirm', after === before - 1, before + ' → ' + after);
+
+  // validation
+  await page.click('#navTest');
+  await page.evaluate(() => { document.getElementById('key').value = ''; document.getElementById('key').dispatchEvent(new Event('input')); });
+  await page.click('#start');
+  check('empty key blocked', (await page.innerText('#err')).includes('Key'), await page.innerText('#err'));
+
+  // dark + phone screenshots
+  if (shots) {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await page.screenshot({ path: path.join(shots, 'setup-dark.png'), fullPage: true });
+    await page.click('#navHist'); await page.waitForSelector('.hist-row');
+    await page.click('.hist-row'); await page.waitForFunction(() => !document.getElementById('vResult').classList.contains('hidden'));
+    await page.waitForTimeout(1300);
+    await page.screenshot({ path: path.join(shots, 'report-dark.png'), fullPage: true });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shots, 'report-phone.png'), fullPage: true });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check('no horizontal scroll at 375px', overflow <= 0, 'overflow ' + overflow);
+    await page.click('#navTest'); await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(shots, 'setup-phone.png'), fullPage: true });
+  }
+  check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
+  await browser.close();
+  let bad = 0;
+  for (const c of results) { console.log((c.ok ? 'PASS ' : 'FAIL ') + c.name + (c.info ? '  — ' + c.info : '')); if (!c.ok) bad++; }
+  console.log(bad ? bad + ' failed' : 'all passed', '| 官方 mentions in reference report:', refOfficial);
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });
